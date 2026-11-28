@@ -36,7 +36,7 @@ config = {
     "mode": "chaos",
     "name": "",
     "seed": None,
-    "seconds": 60,
+    "seconds": 300,
     "flags": {},
     "label": "",
     "fresh": True,
@@ -296,7 +296,7 @@ async def wait_for_service(healed_at):
         await asyncio.sleep(0.1)
         now = checks.now()
         first = bisect.bisect_left(checks.acks, healed_at)
-        gaps = checks.find_outage(checks.acks[first:], healed_at, now, checks.OUTAGE_MIN_SEC)
+        gaps = checks.find_outages(checks.acks[first:], healed_at, now, checks.OUTAGE_MIN_SEC)
         back_at = gaps[-1][1] if gaps else healed_at
         if len(checks.acks) > first and now - back_at >= 1.0:
             return round(back_at - healed_at, 3)

@@ -12,7 +12,7 @@ type RunProps = {
 }
 
 const MODES = [
-    { mode: 'chaos', name: 'random chaos', about: 'crashes, cut links, slow links, lost msgs, slow disks and frozen processes, at random moments and on top of each other' },
+    { mode: 'chaos', name: 'random chaos' },
     { mode: 'scenario', name: 'handmade edge case', about: 'one situation built by hand that random chaos almost never lands on' },
     { mode: 'sweep', name: 'sweep', about: 'the same test many times with one knob turned a bit further each run' },
 ]
@@ -24,7 +24,8 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
     const [mode, setMode] = useState('chaos')
     const [scenario, setScenario] = useState('')
     const [sweep, setSweep] = useState('')
-    const [seconds, setSeconds] = useState('60')
+    const [minutes, setMinutes] = useState('5')
+    const [seconds, setSeconds] = useState('0')
     const [repeats, setRepeats] = useState('1')
     const [hard, setHard] = useState(true)
     const [prevote, setPrevote] = useState(false)
@@ -36,21 +37,27 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
         if (!connected) navigate('/')
     }, [connected])
 
+    function setLength(total: number) {
+        setMinutes(String(Math.floor(total / 60)))
+        setSeconds(String(total % 60))
+    }
+
     const picked = mode === 'scenario'
         ? catalog?.scenarios.find(entry => entry.name === scenario) ?? catalog?.scenarios[0]
         : mode === 'sweep' ? catalog?.sweeps.find(entry => entry.name === sweep) ?? catalog?.sweeps[0] : undefined
+    const about = picked?.about ?? MODES.find(option => option.mode === mode)?.about
 
     function pickMode(next: string) {
         setMode(next)
         setHard(next !== 'sweep')
-        if (next === 'chaos') setSeconds('60')
-        if (next === 'scenario') setSeconds(String(catalog?.scenarios.find(entry => entry.name === scenario)?.seconds ?? catalog?.scenarios[0]?.seconds ?? 30))
-        if (next === 'sweep') setSeconds('40')
+        if (next === 'chaos') setLength(300)
+        if (next === 'scenario') setLength(catalog?.scenarios.find(entry => entry.name === scenario)?.seconds ?? catalog?.scenarios[0]?.seconds ?? 30)
+        if (next === 'sweep') setLength(40)
     }
 
     function pickScenario(name: string) {
         setScenario(name)
-        setSeconds(String(catalog?.scenarios.find(entry => entry.name === name)?.seconds ?? 30))
+        setLength(catalog?.scenarios.find(entry => entry.name === name)?.seconds ?? 30)
     }
 
     const flags: Record<string, number> = {}
@@ -63,10 +70,11 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
     const variant = Object.keys(flags).sort().map(name => flags[name] === 1 ? name : `${name}=${flags[name]}`).join('+') || 'baseline'
 
     function runTest() {
+        const total = (Number(minutes) || 0) * 60 + (Number(seconds) || 0)
         sendMsg({
             to: "relay", msg: "run",
             config: {
-                mode, name: picked?.name ?? '', seconds: Number(seconds) || 60, seed: null,
+                mode, name: picked?.name ?? '', seconds: total || (mode === 'chaos' ? 300 : 60), seed: null,
                 hard, flags, label, repeats: Number(repeats) || 1,
             },
         })
@@ -91,7 +99,7 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
                         </button>
                     ))}
                 </div>
-                <p className="run-about">{picked?.about ?? MODES.find(option => option.mode === mode)?.about}</p>
+                {about && <p className="run-about">{about}</p>}
 
                 <div className="fields">
                     {mode === 'scenario' && (
@@ -108,9 +116,12 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
                             </select>
                         </label>
                     )}
-                    <label className="field">{mode === 'sweep' ? 'seconds per run' : 'seconds of faults'}
-                        <input type="number" min="5" value={seconds} onChange={event => setSeconds(event.target.value)} />
-                    </label>
+                    <div className="field">{mode === 'sweep' ? 'time per run' : 'time of faults'}
+                        <div className="duration">
+                            <label><input type="number" min="0" value={minutes} onChange={event => setMinutes(event.target.value)} /> min</label>
+                            <label><input type="number" min="0" value={seconds} onChange={event => setSeconds(event.target.value)} /> sec</label>
+                        </div>
+                    </div>
                     {mode === 'sweep' && (
                         <label className="field">runs per point
                             <input type="number" min="1" value={repeats} onChange={event => setRepeats(event.target.value)} />
