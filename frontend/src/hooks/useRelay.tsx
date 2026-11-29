@@ -45,22 +45,17 @@ export type Frame = {
     served: number
     viable: boolean
     links: string
-    vreq: number
     ev: TimelineEvent[]
     fx: Fault[]
 }
 
 export type RunHeader = {
     id: string
-    mode: string
-    name: string
     label: string
     flags: Record<string, number>
     seed: number
     seconds: number
     hard: boolean
-    sweep: string | null
-    x: number | string | null
 }
 
 export type Check = {
@@ -71,12 +66,6 @@ export type Check = {
 
 export type Metrics = Record<string, number | null>
 
-export type ShortRun = RunHeader & {
-    verdict: string
-    passed: boolean
-    metrics: Metrics
-}
-
 export type NodeAtEnd = {
     applied: number
     term: number
@@ -86,42 +75,44 @@ export type NodeAtEnd = {
     log_idx: number
 }
 
+export type CauseRow = { key: string, label: string, group: string, fix: string, seconds: number, outages: number, longest: number }
+export type ClassRow = { key: string, label: string, about: string, count: number, won: number }
+export type OutageRow = { t0: number, t1: number, opener: string, by: Record<string, number> }
+export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number> }
+export type Band = { name: string, n: number, lo_ms: number, hi_ms: number, total_ms: number, phases: Record<string, number> }
+export type Situation = { tag: string, slow: number, all: number }
+
+export type SlowPart = { n: number, threshold_ms: number | null, dominant: Record<string, number>, during: Situation[] }
+
+export type WriteStory = {
+    failed: { total: number, rows: FailRow[] }
+    latency: { n: number, bands: Band[], slowest: SlowPart, slowest_tenth?: SlowPart }
+    throughput: { healthy_per_sec: number, seconds: number, expected: number, acked: number, lost_in_outages: number, lost_while_serving: number, by_cause: Record<string, number> }
+}
+
+export type Explain = {
+    oos: number
+    causes: CauseRow[]
+    segments: [number, number, string, string][]
+    outages: OutageRow[]
+    elections: { classes: ClassRow[], list: [number, number, number, string, number, number][] }
+    failover: { outages: number, noticed_ms: number | null, elected_ms: number | null, back_ms: number | null }
+    votes: Record<string, number>
+    writes: WriteStory | null
+}
+
 export type Summary = {
     verdict: string
     passed: boolean
     unsafe: boolean
     checks: Check[]
     metrics: Metrics
-    short: ShortRun
     nodes: (NodeAtEnd | null)[]
     faults: Fault[]
     window: [number, number, number]
     outages: [number, number, number][]
-}
-
-export type SweepPoint = Metrics & {
-    x: number | string
-    run: string
-    verdict: string
-    passed: boolean
-}
-
-export type Sweep = {
-    id: string
-    name: string
-    about: string
-    x_name: string
-    xs: (number | string)[]
-    label: string
-    flags: Record<string, number>
-    seconds: number
-    hard: boolean
-    points: SweepPoint[]
-}
-
-export type Catalog = {
-    scenarios: { name: string, about: string, seconds: number }[]
-    sweeps: { name: string, about: string, x_name: string, xs: (number | string)[] }[]
+    explain?: Explain
+    explain_error?: string
 }
 
 export type ClusterStatus = {
@@ -136,10 +127,11 @@ export type Recording = {
     events: TimelineEvent[]
     faults: Fault[]
     summary: Summary | null
+    raw: unknown
 }
 
 function emptyRecording(header: RunHeader | null): Recording {
-    return { header, frames: [], events: [], faults: [], summary: null }
+    return { header, frames: [], events: [], faults: [], summary: null, raw: null }
 }
 
 function addFrame(recording: Recording, frame: Frame) {
@@ -155,14 +147,10 @@ export function useRelay() {
     const cancelledRef = useRef(false)
 
     const recordingRef = useRef<Recording>(emptyRecording(null))
-    const eventsRef = useRef<string[]>([])
-    const historyRef = useRef<ShortRun[]>([])
-    const sweepRef = useRef<Sweep | null>(null)
     const redrawQueuedRef = useRef(false)
 
     const [connected, setConnected] = useState(false)
     const [status, setStatus] = useState<ClusterStatus>({ bornDeadOrParticipating: 0, compileFailed: false, busy: false })
-    const [catalog, setCatalog] = useState<Catalog | null>(null)
     const [, setRedraws] = useState(0)
 
     useEffect(() => {
@@ -204,18 +192,13 @@ export function useRelay() {
                 return same ? old : next
             })
 
-            if (update.event) eventsRef.current.push(update.event)
-            if (update.catalog) setCatalog(update.catalog)
-            if (update.history) historyRef.current = update.history
-            if (update.sweep) sweepRef.current = update.sweep
             if (update.run) recordingRef.current = emptyRecording(update.run)
             if (update.frame) addFrame(recordingRef.current, update.frame)
             if (update.summary) {
                 recordingRef.current.summary = update.summary
                 recordingRef.current.faults = update.summary.faults
-                if (!historyRef.current.some(run => run.id === update.summary.short.id))
-                    historyRef.current.push(update.summary.short)
             }
+            if (update.raw) recordingRef.current.raw = update.raw
             redraw()
         }
 
@@ -238,20 +221,18 @@ export function useRelay() {
         wsRef.current?.send(JSON.stringify(data))
     }
 
-    function openSavedRun(saved: { run: RunHeader, frames: Frame[], summary: Summary | null }) {
+    function openSavedRun(saved: { run: RunHeader, frames: Frame[], summary: Summary | null, raw?: unknown }) {
         const recording = emptyRecording(saved.run)
         for (const frame of saved.frames) addFrame(recording, frame)
         recording.summary = saved.summary
+        recording.raw = saved.raw ?? null
         if (saved.summary) recording.faults = saved.summary.faults
         recordingRef.current = recording
         redraw()
     }
 
     return {
-        connected, status, catalog, sendMsg, openSavedRun,
+        connected, status, sendMsg, openSavedRun,
         recording: recordingRef.current,
-        events: eventsRef.current,
-        history: historyRef.current,
-        sweep: sweepRef.current,
     }
 }

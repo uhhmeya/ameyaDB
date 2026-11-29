@@ -1,8 +1,6 @@
 import asyncio
 import websockets
-import glob
 import json
-import subprocess
 import time
 
 HOST = "0.0.0.0"
@@ -10,9 +8,9 @@ WS_PORT = 8765
 NODE_PORT = 9000
 EC2_PORT = 9001
 NUM_NODES = 5
+NODE_LINE_LIMIT = 1 << 20
 
 EPOCH_PATH = "relay_epoch"
-RUNS_PATH = "runs"
 
 browsers = set()
 testy_ws = None
@@ -26,10 +24,7 @@ compile_failed = False
 epoch = 0
 keep_old_data = False
 
-catalog = {}
-history = []
 current_run = []
-current_sweep = None
 
 async def send(ws, payload):
     if ws is None: return
@@ -156,22 +151,16 @@ async def start_test(config):
     testy_process = await asyncio.create_subprocess_exec("python3", "test.py", json.dumps(config))
 
 async def on_testy_report(report):
-    global current_run, current_sweep
+    global current_run
     del report["to"]
 
-    if "run" in report:
-        current_run = []
-        if not report["run"]["sweep"]: current_sweep = None
-
-    if "sweep" in report: current_sweep = report
-    elif len(current_run) < 5000: current_run.append(report)
-    if "summary" in report: history.append(report["summary"]["short"])
+    if "run" in report: current_run = []
+    if len(current_run) < 5000: current_run.append(report)
 
     await inform_browser(report=report)
 
 async def catch_up(browser_ws):
-    await send(browser_ws, {**cluster_status(), "catalog": catalog, "history": history})
-    if current_sweep: await send(browser_ws, {**cluster_status(), **current_sweep})
+    await send(browser_ws, cluster_status())
     for report in list(current_run):
         await send(browser_ws, {**cluster_status(), **report})
 
@@ -219,20 +208,8 @@ async def on_browser_or_testy(websocket):
             await heal_cluster()
             await inform_browser()
 
-def load_catalog_and_history():
-    global catalog
-
-    try: catalog = json.loads(subprocess.check_output(["python3", "test.py", "catalog"]))
-    except (OSError, ValueError, subprocess.CalledProcessError): catalog = {}
-
-    for path in sorted(glob.glob(f"{RUNS_PATH}/*/summary.json")):
-        try:
-            with open(path) as f: history.append(json.load(f)["summary"]["short"])
-        except (OSError, ValueError, KeyError): pass
-
 async def main():
     load_epoch()
-    load_catalog_and_history()
 
     async with websockets.serve(on_browser_or_testy, HOST, WS_PORT, max_size=None):
         while not browsers:
@@ -240,7 +217,7 @@ async def main():
 
         print("relay & browser are connected", flush=True)
 
-        node_server = await asyncio.start_server(on_node_process, HOST, NODE_PORT)
+        node_server = await asyncio.start_server(on_node_process, HOST, NODE_PORT, limit=NODE_LINE_LIMIT)
         ec2_server = await asyncio.start_server(on_ec2, HOST, EC2_PORT)
         async with node_server, ec2_server:
             await node_server.serve_forever()

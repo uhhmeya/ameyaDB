@@ -12,7 +12,6 @@ function Header({ children }: HeaderProps) {
             <nav className="tabs" aria-label="pages">
                 <NavLink to="/run">run</NavLink>
                 <NavLink to="/debug">live</NavLink>
-                <NavLink to="/compare">compare</NavLink>
             </nav>
             <div className="topbar-actions">{children}</div>
         </header>

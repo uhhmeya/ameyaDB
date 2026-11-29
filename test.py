@@ -11,6 +11,7 @@ import websockets
 
 import chaos
 import checks
+import explain
 
 RELAY_WS_URL = "ws://127.0.0.1:8765"
 
@@ -31,10 +32,9 @@ CLIENT_TIMEOUT_SEC = 1.0
 SCOUT_EVERY_SEC = 0.025
 SCOUT_TIMEOUT_SEC = 0.3
 FRAME_EVERY_SEC = 0.5
+STALL_MS = 50
 
 config = {
-    "mode": "chaos",
-    "name": "",
     "seed": None,
     "seconds": 300,
     "flags": {},
@@ -45,8 +45,7 @@ config = {
     "think_ms": 5,
     "keys": 200,
     "gap": 3.0,
-    "repeats": 1,
-    "xs": None,
+    "runs": 1,
 }
 
 relay_ws = None
@@ -62,7 +61,6 @@ phase = "idle"
 frames = []
 viable_log = []
 worst_lag_ms = 0
-vreqs_seen = {}
 
 async def send_to_node(node_id, text):
     await relay_ws.send(json.dumps({"to": node_id, "msg": text}))
@@ -149,24 +147,24 @@ async def run_client(client_num, rng, keys, think_sec):
                 try:
                     reply = await asyncio.wait_for(reader.readexactly(5), timeout=CLIENT_TIMEOUT_SEC)
                 except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
-                    checks.wrote(key, wr_num, "timeout", began, time.time())
+                    checks.wrote(key, wr_num, "timeout", began, time.time(), guess_node)
                     guess_node = rng.randrange(NUM_NODES)
                     break
 
                 leader_status = reply[0]
 
                 if leader_status == I_AM_LEADER:
-                    checks.wrote(key, wr_num, "ok", began, time.time())
+                    checks.wrote(key, wr_num, "ok", began, time.time(), guess_node)
                     await asyncio.sleep(think_sec)
 
                 elif leader_status == I_AM_NOT_LEADER:
-                    checks.wrote(key, wr_num, "redirect", began, time.time())
+                    checks.wrote(key, wr_num, "redirect", began, time.time(), guess_node)
                     leader_id = struct.unpack_from("<i", reply, 1)[0]
                     guess_node = leader_id if 0 <= leader_id < NUM_NODES else rng.randrange(NUM_NODES)
                     break
 
                 else:
-                    checks.wrote(key, wr_num, "idk", began, time.time())
+                    checks.wrote(key, wr_num, "idk", began, time.time(), guess_node)
                     guess_node = rng.randrange(NUM_NODES)
                     break
 
@@ -194,16 +192,18 @@ async def run_scout(node_id):
 
                 wr_num += 1
                 key = f"s{node_id}k{wr_num % 20}"
+                began = time.time()
                 writer.write(encode_write(key, str(wr_num)))
 
                 try:
                     reply = await asyncio.wait_for(reader.readexactly(5), timeout=SCOUT_TIMEOUT_SEC)
                 except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
-                    checks.probed(key, wr_num, "timeout", time.time())
+                    checks.probed(key, wr_num, "timeout", began, time.time(), node_id)
                     break
 
-                if reply[0] == I_AM_LEADER: checks.probed(key, wr_num, "ok", time.time())
-                elif reply[0] == IDK: checks.probed(key, wr_num, "idk", time.time())
+                if reply[0] == I_AM_LEADER: checks.probed(key, wr_num, "ok", began, time.time(), node_id)
+                elif reply[0] == IDK: checks.probed(key, wr_num, "idk", began, time.time(), node_id)
+                else: checks.probed(key, wr_num, "redirect", began, time.time(), node_id)
                 await asyncio.sleep(SCOUT_EVERY_SEC)
 
         except (OSError, asyncio.TimeoutError):
@@ -219,7 +219,7 @@ def make_frame():
     counts = checks.next_tick()
     lat = sorted(counts["lat"])
 
-    nodes, vreq = [], 0
+    nodes = []
     for node_id in range(NUM_NODES):
         stat = checks.stats.get(node_id)
         if not checks.up[node_id] or stat is None:
@@ -229,15 +229,11 @@ def make_frame():
         nodes.append({"up": 1 if checks.heard_from(node_id, 0.8) else 2, "role": stat["role"],
                       "term": stat["term"], "commit": stat["commit"], "conn": stat["conn"]})
 
-        seen = vreqs_seen.get(node_id, 0)
-        vreq += stat["vreq"] - seen if stat["vreq"] >= seen else stat["vreq"]
-        vreqs_seen[node_id] = stat["vreq"]
-
     return {
         "t": round(checks.now(), 2), "phase": phase, "nodes": nodes,
         "ok": counts["ok"], "redirect": counts["redirect"], "idk": counts["idk"], "timeout": counts["timeout"],
         "p50": checks.pct(lat, 0.5), "p99": checks.pct(lat, 0.99), "max": lat[-1] if lat else None,
-        "served": counts["served"], "viable": chaos.viable_now(), "links": chaos.link_codes(), "vreq": vreq,
+        "served": counts["served"], "viable": chaos.viable_now(), "links": chaos.link_codes(),
         "ev": checks.take_new_events(), "fx": [dict(fault) for fault in chaos.take_changed()],
     }
 
@@ -260,7 +256,11 @@ async def watch_myself_4ever():
     while True:
         before = time.perf_counter()
         await asyncio.sleep(0.01)
-        worst_lag_ms = max(worst_lag_ms, (time.perf_counter() - before - 0.01) * 1000)
+        lag_ms = (time.perf_counter() - before - 0.01) * 1000
+        worst_lag_ms = max(worst_lag_ms, lag_ms)
+        if lag_ms > STALL_MS:
+            end = checks.now()
+            checks.raw["stalls"].append([round(end - lag_ms / 1000 - 0.01, 4), round(end, 4)])
 
 def viable_spans(end):
     spans = []
@@ -278,18 +278,6 @@ async def reset_cluster(keep):
     await relay_ws.send(json.dumps({"to": "relay", "msg": "reset", "keep": keep}))
     await wait_for_all([born_dead_flags[node_id] for node_id in restarting], 30)
     deaf_to.clear()
-
-async def break_things(rng, run):
-    if run["mode"] == "chaos":
-        await chaos.random_chaos(rng, run["seconds"], run["gap"])
-
-    elif run["mode"] == "scenario":
-        await chaos.SCENARIOS[run["name"]][0](rng, run["seconds"])
-
-    else:
-        fault = chaos.SWEEPS[run["name"]][0]
-        if fault: await fault(rng, run["seconds"], run["x"])
-        else: await chaos.SCENARIOS[run["x"]][0](rng, chaos.SCENARIOS[run["x"]][2])
 
 async def wait_for_service(healed_at):
     while checks.now() < healed_at + RECOVER_MAX_SEC:
@@ -409,10 +397,6 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_s
     oos = sum(end - start for start, end in outages)
     oos_avoidable = checks.overlap(outages, could_have_led)
 
-    for fault in chaos.faults:
-        if fault["hit_leader"]: checks.time_the_fault(fault, measured_until)
-    timed = [fault for fault in chaos.faults if fault["hit_leader"]]
-
     campaigns = [t for t, node_id, term in checks.elections if faults_began <= t <= measured_until]
     crowns = [t for t, node_id, term in checks.crowned if faults_began <= t <= measured_until]
     terms_then = [term for t, node_id, term in checks.crowned if t < faults_began]
@@ -442,21 +426,12 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_s
         "redirects": checks.totals["redirect"],
         "idks": checks.totals["idk"],
         "timeouts": checks.totals["timeout"],
-        "leader_faults": len(timed),
-        "detect_ms": checks.middle([fault["detect_ms"] for fault in timed]),
-        "elect_ms": checks.middle([fault["elect_ms"] for fault in timed]),
-        "ots_ms": checks.middle([fault["ots_ms"] for fault in timed]),
         "recover_sec": recover_sec,
         "snaps": checks.counts["snap_sent"],
     }
-    if run["name"] == "links" and run["mode"] == "trial":
-        metrics["ideal"] = round(checks.ideal_availability(run["x"]), 4)
-
-    short = {key: run[key] for key in ("id", "mode", "name", "label", "flags", "seed", "hard", "seconds", "sweep", "x")}
-    short.update({"verdict": verdict, "passed": passed, "metrics": metrics})
 
     return {
-        "verdict": verdict, "passed": passed, "unsafe": unsafe, "checks": results, "metrics": metrics, "short": short,
+        "verdict": verdict, "passed": passed, "unsafe": unsafe, "checks": results, "metrics": metrics,
         "nodes": nodes, "faults": chaos.faults, "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2)],
         "outages": [[round(start, 3), round(end, 3), round(checks.overlap([(start, end)], could_have_led), 3)] for start, end in outages],
     }
@@ -471,7 +446,6 @@ async def run_one(run):
     is_test_over = False
     worst_lag_ms = 0
     del frames[:], viable_log[:]
-    vreqs_seen.clear()
     chaos.begin_run(flags, run["hard"])
     checks.begin_run()
     await send_to_browser({"run": run})
@@ -498,7 +472,7 @@ async def run_one(run):
     phase = "faults"
     faults_began = checks.now()
     if is_cluster_up:
-        await break_things(rng, run)
+        await chaos.random_chaos(rng, run["seconds"], run["gap"])
 
     phase = "heal"
     await chaos.heal()
@@ -522,13 +496,18 @@ async def run_one(run):
 
     for watcher in watchers:
         watcher.cancel()
+    raw = checks.raw_for_run([faults_began, healed_at, measured_until])
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(None, explain.add_to, summary, raw, checks.write_log)
     frames.append(make_frame())
     await send_to_browser({"frame": frames[-1]})
     await send_to_browser({"summary": summary})
+    await send_to_browser({"raw": raw})
 
     os.makedirs(f"runs/{run['id']}", exist_ok=True)
     with open(f"runs/{run['id']}/summary.json", "w") as f: json.dump({"run": run, "summary": summary}, f)
     with open(f"runs/{run['id']}/frames.json", "w") as f: json.dump(frames, f)
+    with open(f"runs/{run['id']}/raw.json", "w") as f: json.dump(raw, f)
 
     phase = "idle"
     if not summary["passed"]:
@@ -542,45 +521,12 @@ def variant_name(flags):
     on = sorted(name if value == 1 else f"{name}={value}" for name, value in flags.items())
     return "+".join(on) or "baseline"
 
-def new_run(what, **changes):
+def new_run(**changes):
     run = dict(config, **changes)
     if run["seed"] is None: run["seed"] = secrets.randbits(48)
     run["label"] = run["label"] or variant_name(run["flags"])
-    run["id"] = time.strftime("%Y%m%d-%H%M%S") + "-" + what
-    run.setdefault("sweep", None)
-    run.setdefault("x", None)
+    run["id"] = time.strftime("%Y%m%d-%H%M%S") + "-chaos"
     return run
-
-async def run_sweep():
-    fault, x_name, xs, about = chaos.SWEEPS[config["name"]]
-    xs = config["xs"] or xs
-    turn = chaos.KNOBS.get(config["name"])
-
-    sweep = {"id": time.strftime("%Y%m%d-%H%M%S") + "-sweep-" + config["name"], "name": config["name"], "about": about,
-             "x_name": x_name, "xs": xs, "label": config["label"] or variant_name(config["flags"]),
-             "flags": config["flags"], "seconds": config["seconds"], "hard": config["hard"], "points": []}
-    await send_to_browser({"sweep": sweep})
-
-    for i, x in enumerate(xs):
-        for repeat in range(config["repeats"]):
-            seed = None if config["seed"] is None else config["seed"] + i * 1000 + repeat
-            flags = dict(config["flags"], **turn(x)) if turn else config["flags"]
-            run = new_run(f"{config['name']}-{x}", mode="trial", seed=seed, fresh=True, sweep=sweep["id"], x=x,
-                          flags=flags, label=sweep["label"])
-            summary = await run_one(run)
-
-            sweep["points"].append(dict(summary["metrics"], x=x, run=run["id"], verdict=summary["verdict"], passed=summary["passed"]))
-            await send_to_browser({"sweep": sweep})
-
-    os.makedirs(f"runs/{sweep['id']}", exist_ok=True)
-    with open(f"runs/{sweep['id']}/sweep.json", "w") as f: json.dump(sweep, f)
-
-def print_catalog():
-    print(json.dumps({
-        "scenarios": [{"name": name, "about": about, "seconds": seconds} for name, (run, about, seconds) in chaos.SCENARIOS.items()],
-        "sweeps": [{"name": name, "about": about, "x_name": x_name, "xs": xs} for name, (run, x_name, xs, about) in chaos.SWEEPS.items()],
-        "defaults": config,
-    }))
 
 async def main():
     global relay_ws, cluster_known
@@ -598,10 +544,9 @@ async def main():
     watcher = asyncio.create_task(listen_to_relay())
     await cluster_known.wait()
 
-    if config["mode"] == "sweep":
-        await run_sweep()
-    else:
-        await run_one(new_run(config["name"] or "chaos"))
+    first_seed = config["seed"]
+    for i in range(max(1, int(config["runs"]))):
+        await run_one(new_run(seed=None if first_seed is None else int(first_seed) + i))
 
     watcher.cancel()
     await relay_ws.close()
@@ -609,8 +554,5 @@ async def main():
     print("done", flush=True)
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["catalog"]:
-        print_catalog()
-    else:
-        if len(sys.argv) > 1: config.update(json.loads(sys.argv[1]))
-        asyncio.run(main())
+    if len(sys.argv) > 1: config.update(json.loads(sys.argv[1]))
+    asyncio.run(main())

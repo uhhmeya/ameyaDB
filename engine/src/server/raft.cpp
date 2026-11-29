@@ -41,6 +41,10 @@ static vector<steady_clock::time_point> snap_sent;
 
 static atomic<steady_clock::time_point> deadline{};
 
+static xnt noop_idx = 0;
+static bool ready_noted = true;
+thread_local write_trace this_write;
+
 static bool prevote_on() { return get_flag("prevote", 0) == 1; }
 static bool checkquorum_on() { return get_flag("checkquorum", 0) == 1; }
 
@@ -194,6 +198,34 @@ static void set_new_deadline() {
     deadline = steady_clock::now() + milliseconds(rand_sleep_timer_ms(election_ms(), 2 * election_ms()));
 }
 
+// logging only: who this node thought it was before a message, so a change can be reported with its cause
+struct role_seen {
+    xnt term;
+    Raft_Role role;
+    int leader;
+};
+
+static role_seen seen_now() {
+    return {curTerm, role, leader};
+}
+
+static void log_change(const role_seen &was, const char *cause, int from) {
+    if (was.term == curTerm && was.role == role && was.leader == leader) return;
+    note("change", to_string(was.term) + " " + to_string(curTerm) + " " + to_string(static_cast<int>(was.role)) + " "
+                 + to_string(static_cast<int>(role)) + " " + to_string(leader) + " " + cause + " " + to_string(from));
+}
+
+static long long us_since(steady_clock::time_point began) {
+    return duration_cast<microseconds>(steady_clock::now() - began).count();
+}
+
+static string match_stat() {
+    string out;
+    for (int node = 0; node < NUM_NODES; node++)
+        out += (node ? " " : "") + to_string(role == LEADER ? ack_len[node] : 0);
+    return out;
+}
+
 static void replicate(int follower) {
     xnt last_log_idx_in_old_batch = sent_len[follower];
     xnt last_log_term_in_old_batch = 0;
@@ -208,7 +240,10 @@ static void replicate(int follower) {
         note("snap_sent", to_string(follower));
         xnt term_when_SNAP = curTerm;
         thread([follower, term_when_SNAP] {
-            Psend(follower, build_SNAP(term_when_SNAP, read_snap()));
+            auto read_began = steady_clock::now();
+            string snap = read_snap();
+            note("snap_read", to_string(follower) + " " + to_string(snap.size()) + " " + to_string(us_since(read_began)));
+            Psend(follower, build_SNAP(term_when_SNAP, snap));
         }).detach();
         return;
     }
@@ -225,6 +260,11 @@ static void commit_log_entries() {
         apply_entries(ready);
         commit_idx = ready;
         committed.notify_all();
+
+        if (!ready_noted && role == LEADER && commit_idx >= noop_idx) {
+            ready_noted = true;
+            note("ready", to_string(curTerm) + " " + to_string(noop_idx));
+        }
     }
 }
 
@@ -240,8 +280,9 @@ static void startELEC() {
         if (steady_clock::now() < deadline.load()) return;
         set_new_deadline();
         if (role == LEADER) return;
+        const role_seen was = seen_now();
 
-        // TODO : PREVOTE!!! (only when prevote_on()). note("prevote", term) puts every round on the dashboard
+        // TODO : PRE VOTE!!!
         curTerm++;
         role = CANDIDATE;
         votedFor = myNodeID;
@@ -251,6 +292,7 @@ static void startELEC() {
 
         save_tv();
         note("elec", to_string(curTerm));
+        log_change(was, "timeout", myNodeID);
 
         term_when_ELEC_started = curTerm;
         get_log_idx_and_last_log_term(log_index, term_of_last_log_entry);
@@ -274,7 +316,7 @@ static void HBthread() {
         lock_guard g(ROCK);
         if (role != LEADER) continue;
 
-        // TODO : CHECKQUORUM!!! (only when checkquorum_on())
+        // TODO : CHECKQUORUM!!!
         for (int node = 0; node < NUM_NODES; node++) {
             if (node == myNodeID) continue;
             replicate(node);
@@ -288,7 +330,8 @@ static void STATthread() {
 
         lock_guard g(ROCK);
         note("stat", to_string(curTerm) + " " + to_string(role) + " " + to_string(leader) + " "
-                   + to_string(commit_idx) + " " + log_stat() + " " + net_stat() + " " + to_string(get_notes_lost()));
+                   + to_string(commit_idx) + " " + log_stat() + " " + net_stat() + " " + to_string(get_notes_lost())
+                   + " " + rcv_stat() + " " + match_stat());
     }
 }
 
@@ -317,21 +360,27 @@ void raft_init() {
 
 bool onWrite(const string &k, const string &v) {
     unique_lock g(ROCK);
+    this_write = {};
+    this_write.locked = steady_clock::now();
 
     if (role != LEADER) return false;
 
     xnt term_when_WR = curTerm;
     xnt log_idx = append_entry(k, v, curTerm);
+    this_write.appended = steady_clock::now();
     ack_len[myNodeID] = log_idx;
 
     for (int node = 0; node < NUM_NODES; node++) {
         if (node == myNodeID || sent_len[node] != log_idx - 1) continue;
         replicate(node);
+        this_write.sent_now++;
     }
 
     for (int tries = 0; tries < 40 && commit_idx < log_idx && curTerm == term_when_WR; tries++)
         committed.wait_for(g, milliseconds(50));
 
+    this_write.done = steady_clock::now();
+    this_write.end = curTerm != term_when_WR ? W_STEPPED_DOWN : commit_idx >= log_idx ? W_COMMITTED : W_COMMIT_TIMEOUT;
     return commit_idx >= log_idx && curTerm == term_when_WR;
 }
 
@@ -344,6 +393,7 @@ void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_t
 
     {
         lock_guard g(ROCK);
+        const role_seen was = seen_now();
 
         if (term > curTerm) {
             curTerm = term;
@@ -357,6 +407,7 @@ void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_t
             leaders_commit_idx = leader_commit;
             set_new_deadline();
         }
+        log_change(was, "ae", leader_id);
 
         if (term == curTerm && log_ok(last_log_idx_in_old_batch, last_log_term_in_old_batch)) {
             append_entries(suffix);
@@ -381,6 +432,7 @@ void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_t
 
 void onAERes(int f_ID, xnt f_Term, xnt last_log_idx_in_next_old_batch, bool was_ae_accepted) {
     lock_guard g(ROCK);
+    const role_seen was = seen_now();
 
     if (f_Term < curTerm)
         return;
@@ -392,6 +444,7 @@ void onAERes(int f_ID, xnt f_Term, xnt last_log_idx_in_next_old_batch, bool was_
         leader = NO_LEADER;
         save_tv();
         set_new_deadline();
+        log_change(was, "aeres", f_ID);
         return;
     }
 
@@ -420,6 +473,7 @@ void onSnap(int leader_id, xnt term, const string &snap) {
 
     {
         lock_guard g(ROCK);
+        const role_seen was = seen_now();
 
         if (term > curTerm) {
             curTerm = term;
@@ -430,12 +484,14 @@ void onSnap(int leader_id, xnt term, const string &snap) {
         if (term == curTerm) {
             role = FOLLOWER;
             leader = leader_id;
+            auto install_began = steady_clock::now();
             last_log_idx_in_next_old_batch = install_snap(snap);
-            note("snap_installed", to_string(last_log_idx_in_next_old_batch));
+            note("snap_installed", to_string(last_log_idx_in_next_old_batch) + " " + to_string(us_since(install_began)) + " " + to_string(snap.size()));
             commit_idx = max(commit_idx, last_log_idx_in_next_old_batch);
             was_ae_accepted = true;
             set_new_deadline();
         }
+        log_change(was, "snap", leader_id);
 
         term_when_SNAP = curTerm;
     }
@@ -450,6 +506,7 @@ void onVReq(int c_ID, xnt c_Term, xnt c_LogIDX, xnt c_LogTERM) {
 
     {
         lock_guard g(ROCK);
+        const role_seen was = seen_now();
 
         if (c_Term > curTerm) {
             curTerm = c_Term;
@@ -463,7 +520,9 @@ void onVReq(int c_ID, xnt c_Term, xnt c_LogIDX, xnt c_LogTERM) {
         xnt my_LogTERM;
         get_log_idx_and_last_log_term(my_LogIDX, my_LogTERM);
 
-        bool logOk = (c_LogTERM > my_LogTERM) || (c_LogTERM == my_LogTERM && c_LogIDX >= my_LogIDX);
+        bool logOk = (c_LogTERM > my_LogTERM) ||
+            (c_LogTERM == my_LogTERM && c_LogIDX >= my_LogIDX);
+
         bool termOk = (c_Term == curTerm);
         bool voteOk = (votedFor == NO_VOTE || votedFor == c_ID);
 
@@ -476,6 +535,12 @@ void onVReq(int c_ID, xnt c_Term, xnt c_LogIDX, xnt c_LogTERM) {
             note("vote", to_string(curTerm) + " " + to_string(c_ID));
         }
 
+        const char *why = yes_or_no ? "ok" : !termOk ? "old_term" : !logOk ? "log_behind" : "voted_other";
+        note("vote_in", to_string(c_ID) + " " + to_string(c_Term) + " " + to_string(curTerm) + " " + (yes_or_no ? "1 " : "0 ") + why
+                      + " " + to_string(my_LogIDX) + " " + to_string(my_LogTERM) + " " + to_string(c_LogIDX) + " " + to_string(c_LogTERM)
+                      + " " + to_string(votedFor));
+        log_change(was, "vreq", c_ID);
+
         term_when_VR = curTerm;
     }
 
@@ -484,6 +549,9 @@ void onVReq(int c_ID, xnt c_Term, xnt c_LogIDX, xnt c_LogTERM) {
 
 void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
     lock_guard g(ROCK);
+    const role_seen was = seen_now();
+    note("vote_back", to_string(c_ID) + " " + to_string(c_Term) + " " + (was_vote_granted ? "1 " : "0 ")
+                    + to_string(curTerm) + " " + to_string(static_cast<int>(role)));
 
     if (c_Term < curTerm)
         return;
@@ -496,6 +564,7 @@ void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
         in_votes.clear();
         save_tv();
         set_new_deadline();
+        log_change(was, "vres", c_ID);
         return;
     }
 
@@ -514,6 +583,10 @@ void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
         ack_len.assign(NUM_NODES, 0);
 
         ack_len[myNodeID] = append_entry(NO_OP, NO_OP, curTerm);
+        noop_idx = ack_len[myNodeID];
+        ready_noted = false;
+        note("noop", to_string(curTerm) + " " + to_string(noop_idx));
+        log_change(was, "won", myNodeID);
 
         for (int node = 0; node < NUM_NODES; node++) {
             if (node == myNodeID) continue;

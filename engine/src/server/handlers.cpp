@@ -1,4 +1,5 @@
 #include "../headers/globals.h"
+#include "../headers/threads.h"
 #include <unistd.h>
 #include <cstdint>
 #include <cstring>
@@ -81,22 +82,34 @@ static bool reply(int client_fd, Status status, int leader_hint) {
     return write_tcp(client_fd, buf, sizeof(buf));
 }
 
+static long long us_between(steady_clock::time_point a, steady_clock::time_point b) {
+    return b > a ? duration_cast<microseconds>(b - a).count() : 0;
+}
+
 bool handle_write(int client_fd) {
     auto kv = read_kv(client_fd);
     if (!kv) return false;
+    const auto arrived = steady_clock::now();
+    const long long arrived_us = wall_us_now();
 
     if (!am_i_leader()) {
         int leader_id = who_is_leader();
-        if (leader_id == NO_LEADER)
-            return reply(client_fd, IDK, -1);
-        return reply(client_fd, I_AM_NOT_LEADER, leader_id);
+        bool replied = leader_id == NO_LEADER ? reply(client_fd, IDK, -1) : reply(client_fd, I_AM_NOT_LEADER, leader_id);
+        log_write(kv->first, kv->second, leader_id == NO_LEADER ? W_NO_LEADER : W_NOT_LEADER, arrived_us,
+                  us_between(arrived, steady_clock::now()), 0, 0, 0, 0, replied);
+        return replied;
     }
 
     auto [k, v] = *kv;
-    if (!onWrite(k, v))
-        return reply(client_fd, IDK, -1);
+    bool ok = onWrite(k, v);
+    bool replied = ok ? reply(client_fd, I_AM_LEADER, myNodeID) : reply(client_fd, IDK, -1);
 
-    return reply(client_fd, I_AM_LEADER, myNodeID);
+    const write_trace &w = this_write;
+    const bool appended = w.appended != steady_clock::time_point{};
+    log_write(k, v, w.end, arrived_us, us_between(arrived, w.locked),
+              appended ? us_between(w.locked, w.appended) : 0, appended ? us_between(w.appended, w.done) : 0,
+              us_between(appended ? w.done : w.locked, steady_clock::now()), w.sent_now, replied);
+    return replied;
 }
 
 bool handle_read(int client_fd) {

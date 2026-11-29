@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Catalog, ClusterStatus } from '../hooks/useRelay.tsx'
+import type { ClusterStatus } from '../hooks/useRelay.tsx'
 import { NUM_NODES } from '../hooks/useRelay.tsx'
 import Header from '../header.tsx'
 
@@ -8,57 +8,25 @@ type RunProps = {
     connected: boolean
     sendMsg: (data: unknown) => void
     status: ClusterStatus
-    catalog: Catalog | null
 }
 
-const MODES = [
-    { mode: 'chaos', name: 'random chaos' },
-    { mode: 'scenario', name: 'handmade edge case', about: 'one situation built by hand that random chaos almost never lands on' },
-    { mode: 'sweep', name: 'sweep', about: 'the same test many times with one knob turned a bit further each run' },
-]
-
-function Run({ connected, sendMsg, status, catalog }: RunProps) {
+function Run({ connected, sendMsg, status }: RunProps) {
     const navigate = useNavigate()
     const ready = status.bornDeadOrParticipating >= NUM_NODES
 
-    const [mode, setMode] = useState('chaos')
-    const [scenario, setScenario] = useState('')
-    const [sweep, setSweep] = useState('')
     const [minutes, setMinutes] = useState('5')
     const [seconds, setSeconds] = useState('0')
-    const [repeats, setRepeats] = useState('1')
     const [hard, setHard] = useState(true)
     const [prevote, setPrevote] = useState(false)
     const [checkquorum, setCheckquorum] = useState(false)
     const [moreFlags, setMoreFlags] = useState('')
     const [label, setLabel] = useState('')
+    const [seed, setSeed] = useState('')
+    const [runs, setRuns] = useState('1')
 
     useEffect(() => {
         if (!connected) navigate('/')
     }, [connected])
-
-    function setLength(total: number) {
-        setMinutes(String(Math.floor(total / 60)))
-        setSeconds(String(total % 60))
-    }
-
-    const picked = mode === 'scenario'
-        ? catalog?.scenarios.find(entry => entry.name === scenario) ?? catalog?.scenarios[0]
-        : mode === 'sweep' ? catalog?.sweeps.find(entry => entry.name === sweep) ?? catalog?.sweeps[0] : undefined
-    const about = picked?.about ?? MODES.find(option => option.mode === mode)?.about
-
-    function pickMode(next: string) {
-        setMode(next)
-        setHard(next !== 'sweep')
-        if (next === 'chaos') setLength(300)
-        if (next === 'scenario') setLength(catalog?.scenarios.find(entry => entry.name === scenario)?.seconds ?? catalog?.scenarios[0]?.seconds ?? 30)
-        if (next === 'sweep') setLength(40)
-    }
-
-    function pickScenario(name: string) {
-        setScenario(name)
-        setLength(catalog?.scenarios.find(entry => entry.name === name)?.seconds ?? 30)
-    }
 
     const flags: Record<string, number> = {}
     if (prevote) flags.prevote = 1
@@ -73,10 +41,7 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
         const total = (Number(minutes) || 0) * 60 + (Number(seconds) || 0)
         sendMsg({
             to: "relay", msg: "run",
-            config: {
-                mode, name: picked?.name ?? '', seconds: total || (mode === 'chaos' ? 300 : 60), seed: null,
-                hard, flags, label, repeats: Number(repeats) || 1,
-            },
+            config: { seconds: total || 300, seed: seed.trim() === '' ? null : Number(seed), runs: Math.max(1, Number(runs) || 1), hard, flags, label },
         })
         navigate('/debug')
     }
@@ -92,48 +57,36 @@ function Run({ connected, sendMsg, status, catalog }: RunProps) {
     } else if (ready) {
         content = (
             <div className="run-form">
-                <div className="choices">
-                    {MODES.map(option => (
-                        <button key={option.mode} className={mode === option.mode ? 'choice picked' : 'choice'} onClick={() => pickMode(option.mode)}>
-                            {option.name}
-                        </button>
-                    ))}
-                </div>
-                {about && <p className="run-about">{about}</p>}
+                <p className="run-about">
+                    random chaos: crashes, cut links, slow links, lost msgs, one way links, slow disks & frozen processes at random moments, on top of each other
+                </p>
 
                 <div className="fields">
-                    {mode === 'scenario' && (
-                        <label className="field">which one
-                            <select value={picked?.name ?? ''} onChange={event => pickScenario(event.target.value)}>
-                                {catalog?.scenarios.map(entry => <option key={entry.name}>{entry.name}</option>)}
-                            </select>
-                        </label>
-                    )}
-                    {mode === 'sweep' && (
-                        <label className="field">which knob
-                            <select value={picked?.name ?? ''} onChange={event => setSweep(event.target.value)}>
-                                {catalog?.sweeps.map(entry => <option key={entry.name}>{entry.name}</option>)}
-                            </select>
-                        </label>
-                    )}
-                    <div className="field">{mode === 'sweep' ? 'time per run' : 'time of faults'}
+                    <div className="field">time of faults
                         <div className="duration">
                             <label><input type="number" min="0" value={minutes} onChange={event => setMinutes(event.target.value)} /> min</label>
                             <label><input type="number" min="0" value={seconds} onChange={event => setSeconds(event.target.value)} /> sec</label>
                         </div>
                     </div>
-                    {mode === 'sweep' && (
-                        <label className="field">runs per point
-                            <input type="number" min="1" value={repeats} onChange={event => setRepeats(event.target.value)} />
-                        </label>
-                    )}
                     <label className="field">cut links
                         <select value={hard ? 'firewall' : 'node'} onChange={event => setHard(event.target.value === 'firewall')}>
                             <option value="firewall">with the firewall</option>
                             <option value="node">inside the nodes</option>
                         </select>
                     </label>
+                    <label className="field">seed
+                        <input type="text" inputMode="numeric" placeholder="random" value={seed} onChange={event => setSeed(event.target.value.replace(/[^0-9]/g, ''))} />
+                    </label>
+                    <label className="field">runs
+                        <input type="number" min="1" value={runs} onChange={event => setRuns(event.target.value)} />
+                    </label>
                 </div>
+                {Number(runs) > 1 && (
+                    <p className="run-about">
+                        {seed ? `runs seeds ${seed} to ${Number(seed) + Number(runs) - 1} back to back. ` : 'each run gets a random seed. '}
+                        to compare a change fairly, run the same seeds before and after it, then python3 compare.py runs/
+                    </p>
+                )}
 
                 <div className="fields">
                     <div className="field wide">switches

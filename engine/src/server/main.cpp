@@ -55,6 +55,7 @@ static atomic<bool> keep_old_data{false};
 
 static atomic<unsigned long long> msgs_sent[SNAP + 1];
 static atomic<unsigned long long> msgs_dropped{0};
+static atomic<unsigned long long> msgs_from[NUM_NODES];
 
 bool handle_write(int x);
 bool handle_read(int x);
@@ -172,7 +173,8 @@ static void hang_up(int peer_id, int fd) {
 
     lock_guard w(wire_mutex[peer_id]);
     int stale = fd;
-    my_fd_to[peer_id].compare_exchange_strong(stale, -1);
+    if (my_fd_to[peer_id].compare_exchange_strong(stale, -1))
+        note("wire", to_string(peer_id) + " 0");
     close(fd);
 }
 
@@ -186,6 +188,7 @@ static void put_acceptor_on_wire(int peerFD) {
     }
 
     my_fd_to[sender_id] = peerFD;
+    note("wire", to_string(sender_id) + " 1");
 
     attach_reader_to_peer_wire(sender_id);
 
@@ -211,6 +214,7 @@ void attach_reader_to_peer_wire(int peer_id) {
     while (true) {
         if (read(peerFD, &op, 1) != 1) break;
         if (!route_to_handler(peerFD, op)) break;
+        msgs_from[peer_id]++;
     }
 
     send_to_relay("unreachable", to_string(peer_id));
@@ -234,6 +238,12 @@ int get_flag(const string &name, int fallback) {
 void disk_stall() {
     int ms = disk_stall_ms.load();
     if (ms > 0) sleep_for(milliseconds(ms));
+}
+string rcv_stat() {
+    string out;
+    for (int peer = 0; peer < NUM_NODES; peer++)
+        out += (peer ? " " : "") + to_string(msgs_from[peer].load());
+    return out;
 }
 string net_stat() {
     int conn = 0;
@@ -345,11 +355,13 @@ static bool handle_relay_msg(int fd, const string &msg) {
             link_jitter_ms[p] = jitter_ms;
             link_drop_pct[p] = drop_pct;
         }
+        send_to_relay("fault", msg);
         return true;
     }
 
     if (msg.rfind("disk ", 0) == 0) {
         disk_stall_ms = atoi(msg.substr(5).c_str());
+        send_to_relay("fault", msg);
         return true;
     }
 
@@ -472,6 +484,7 @@ static void keep_initiator_on_wire(int peer_id) {
 
         int fd = initiate_to_peer(peer_id);
         my_fd_to[peer_id] = fd;
+        note("wire", to_string(peer_id) + " 1");
 
         attach_reader_to_peer_wire(peer_id);
 
@@ -616,6 +629,7 @@ int main(int argc, char *argv[]) {
         sleep_for(milliseconds(50));
 
     thread(drain_notes_4ever).detach();
+    thread(drain_writes_4ever).detach();
 
     while (!participating.load())
         sleep_for(milliseconds(50));

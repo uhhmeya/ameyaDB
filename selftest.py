@@ -1,7 +1,10 @@
 import random
+import time
 
 import chaos
 import checks
+import compare
+import explain
 
 
 def link(a, b):
@@ -21,23 +24,6 @@ def test_no_acks_at_all_is_one_long_outage():
 def test_acks_outside_the_window_are_ignored():
     acks = [0.5, 1.0, 1.05, 1.1, 5.0]
     assert checks.find_outages(acks, 1.0, 1.1, 0.1) == []
-
-def test_longest_gap_is_the_silence_a_dead_leader_left_behind():
-    acks = [9.990, 9.996, 10.002, 10.185, 10.187, 10.190]
-    assert abs(checks.longest_gap(acks, 9.95, 10.1, until=20.0) - 0.183) < 1e-9
-
-def test_longest_gap_only_looks_at_silence_that_begins_inside_the_window():
-    acks = [4.99, 5.0, 5.01, 5.05, 5.06, 6.5, 8.5]
-    assert abs(checks.longest_gap(acks, 4.995, 5.055, until=20.0) - 0.04) < 1e-9
-
-def test_longest_gap_counts_silence_that_was_already_going_on_from_the_start():
-    assert checks.longest_gap([1.0, 9.0, 9.01], 5.0, 6.0, until=30.0) == 4.0
-
-def test_longest_gap_runs_to_the_end_when_writes_never_come_back():
-    assert checks.longest_gap([1.0, 2.0, 2.5], 2.4, 3.4, until=30.0) == 27.5
-
-def test_longest_gap_with_no_acks_at_all_is_the_whole_wait():
-    assert checks.longest_gap([], 5.0, 6.0, until=30.0) == 25.0
 
 def test_overlap_only_counts_time_inside_both():
     outages = [(1.0, 3.0), (10.0, 11.0)]
@@ -65,11 +51,6 @@ def test_three_alive_and_connected_is_viable():
 
 def test_link_to_a_dead_node_does_not_count():
     assert checks.viable({0, 2}, {link(2, 0), link(2, 1)}) is False
-
-def test_ideal_availability_at_the_extremes_and_at_a_coin_flip():
-    assert checks.ideal_availability(0.0) == 1.0
-    assert checks.ideal_availability(1.0) == 0.0
-    assert abs(checks.ideal_availability(0.5) - (1 - 26 / 1024)) < 1e-12
 
 
 def test_two_nodes_winning_the_same_term_is_caught():
@@ -208,18 +189,7 @@ def test_overlapping_faults_keep_the_worst_of_each_knob():
     assert chaos.wanted(0, {}, gray, disks, hard=True) == ("all", {1: (120, 30, 25)}, 90)
 
 
-def test_the_timeout_sweep_turns_both_raft_timers_together():
-    assert chaos.KNOBS["timeout"](150) == {"election_ms": 150, "heartbeat_ms": 50}
-    assert chaos.KNOBS["timeout"](60) == {"election_ms": 60, "heartbeat_ms": 20}
-
-def test_a_sweep_that_only_breaks_things_turns_no_switch():
-    assert "links" not in chaos.KNOBS
-
-def test_every_knob_belongs_to_a_sweep_that_exists():
-    assert set(chaos.KNOBS) <= set(chaos.SWEEPS)
-
-
-def test_bridge_is_two_triangles_that_share_one_node():
+def test_two_triangles_that_share_one_node_are_viable():
     kept = set(chaos.ALL_LINKS) - chaos.split([0, 1], [3, 4])
     assert kept == {link(0, 1), link(0, 2), link(1, 2), link(2, 3), link(2, 4), link(3, 4)}
     assert checks.viable({0, 1, 2, 3, 4}, kept) is True
@@ -252,6 +222,455 @@ def test_lottery_cuts_about_p_of_the_links():
     cut = sum(len(chaos.lottery(rng, 0.3)) for _ in range(2000))
     assert 0.27 < cut / 20000 < 0.33
 
+
+
+def note(node, kind, text, seconds_in):
+    return {"node": node, "type": kind, "wall_us": (checks.t0 + seconds_in) * 1e6, "msg": text}
+
+def test_a_change_note_keeps_its_cause_and_who_sent_it():
+    checks.begin_run()
+    checks.on_node_msg(note(1, "change", "5 6 2 0 -1 aeres 3", 4.0))
+    t, node, old_term, new_term, old_role, new_role, leader, cause, sender = checks.raw["changes"][0]
+    assert abs(t - 4.0) < 0.001 and (node, old_term, new_term, old_role, new_role, leader, cause, sender) == (1, 5, 6, 2, 0, -1, "aeres", 3)
+
+def test_a_change_note_moves_the_timeline_at_its_exact_time():
+    checks.begin_run()
+    checks.on_node_msg(note(1, "change", "5 6 2 0 -1 aeres 3", 4.0))
+    assert checks.events[-1][1:4] == [1, "follower", 6] and abs(checks.events[-1][0] - 4.0) < 0.001
+
+def test_once_a_node_sends_change_notes_its_stat_lines_no_longer_move_the_timeline():
+    checks.begin_run()
+    checks.on_node_msg(note(1, "change", "5 6 0 2 1 won 1", 4.0))
+    checks.on_node_msg(stat(1, role=0, seconds_in=4.1))
+    assert [event[2] for event in checks.events] == ["leader"]
+
+def test_stat_keeps_messages_heard_from_each_peer_and_the_leaders_match_index():
+    checks.begin_run()
+    line = "5 2 1 10 10 10 0 99 31 0 0 0 0 0 " + "7 0 9 9 9 " + "10 0 8 10 3"
+    checks.on_node_msg({"node": 1, "type": "stat", "wall_us": (checks.t0 + 2.0) * 1e6, "msg": line})
+    row = checks.raw["stats"][0]
+    assert row[1] == 1 and row[-10:-5] == [7, 0, 9, 9, 9] and row[-5:] == [10, 0, 8, 10, 3]
+
+def test_an_old_stat_line_without_the_new_fields_still_parses():
+    checks.begin_run()
+    checks.on_node_msg(stat(2, role=2, seconds_in=1.0))
+    assert checks.raw["stats"][0][-10:] == [None] * 10
+
+def test_a_refused_vote_keeps_its_reason():
+    checks.begin_run()
+    checks.on_node_msg(note(3, "vote_in", "1 9 9 0 log_behind 50 4 40 3 -1", 2.0))
+    t, node, candidate, cand_term, term_after, granted, reason = checks.raw["votes_in"][0][:7]
+    assert (node, candidate, cand_term, term_after, granted, reason) == (3, 1, 9, 9, 0, "log_behind")
+
+def test_every_ack_remembers_the_node_that_acked_it():
+    checks.begin_run()
+    checks.wrote("c1k5", 7, "ok", checks.t0 + 1.0, checks.t0 + 1.002, 2)
+    checks.probed("s4k3", 9, "ok", checks.t0 + 1.01, checks.t0 + 1.012, 4)
+    assert list(checks.ack_nodes) == [2, 4] and len(checks.acks) == 2
+
+def test_a_server_record_is_joined_to_its_client_write_by_key_and_seq():
+    checks.begin_run()
+    checks.wrote("c1k5", 7, "ok", checks.t0 + 1.0, checks.t0 + 1.004, 2)
+    t_us = int((checks.t0 + 1.001) * 1e6)
+    checks.on_node_msg(note(2, "writes", f"c1k5 7 0 {t_us} 120 30 2900 15 2 1", 1.1))
+    w = checks.write_log
+    assert w.server_end[0] == 0 and abs(w.lock_ms[0] - 0.12) < 1e-6 and abs(w.commit_ms[0] - 2.9) < 1e-6 and w.sent_now[0] == 2
+
+def test_a_server_record_that_lands_before_the_client_gives_up_is_still_joined():
+    checks.begin_run()
+    t_us = int((checks.t0 + 1.001) * 1e6)
+    checks.on_node_msg(note(2, "writes", f"c1k5 7 4 {t_us} 100 30 2000000 15 0 1", 3.1))
+    checks.wrote("c1k5", 7, "timeout", checks.t0 + 1.0, checks.t0 + 2.0, 2)
+    assert checks.write_log.server_end[0] == 4
+
+def test_a_write_with_no_server_record_says_so():
+    checks.begin_run()
+    checks.wrote("c1k5", 7, "timeout", checks.t0 + 1.0, checks.t0 + 2.0, 2)
+    assert checks.write_log.server_end[0] == -1
+
+def test_fault_notes_become_applied_commands_with_the_nodes_own_time():
+    checks.begin_run()
+    checks.on_node_msg(note(3, "fault", "link 1 0 0 100", 5.0))
+    checks.on_node_msg(note(3, "cut", "", 6.0))
+    checks.on_node_msg(note(3, "booted", "7 100 12", 9.0))
+    assert [(round(t, 3), node, text) for t, node, text in checks.raw["applied"]] == [(5.0, 3, "link 1 0 0 100"), (6.0, 3, "dead"), (9.0, 3, "alive 12")]
+
+def test_wire_and_snapshot_notes_are_kept():
+    checks.begin_run()
+    checks.on_node_msg(note(0, "wire", "3 0", 1.0))
+    checks.on_node_msg(note(0, "snap_read", "3 52000 4100", 1.5))
+    checks.on_node_msg(note(3, "snap_installed", "900 31000 52000", 2.0))
+    assert checks.raw["wires"][0][1:] == [0, 3, 0]
+    assert checks.raw["snaps"][0][1:4] == ["read", 0, 3] and checks.raw["snaps"][1][1:4] == ["installed", 3, 900]
+
+
+def plan_names(seed):
+    return [(round(at, 6), fault.__name__, sub_seed) for at, fault, sub_seed in chaos.plan_faults(random.Random(seed), 300, 3.0)]
+
+def test_the_same_seed_plans_the_same_faults():
+    assert plan_names(11) == plan_names(11) and len(plan_names(11)) > 40
+
+def test_a_different_seed_plans_different_faults():
+    assert plan_names(11) != plan_names(12)
+
+def test_no_fault_is_planned_in_the_last_second():
+    assert all(at <= 299 for at, name, sub_seed in plan_names(5))
+
+def test_picking_a_victim_draws_the_same_numbers_with_or_without_a_leader():
+    checks.begin_run()
+    with_leader, without = random.Random(3), random.Random(3)
+    checks.stats[2] = {"role": checks.LEADER, "term": 4, "at": time.time()}
+    checks.up[2] = True
+    chaos.victim(with_leader)
+    checks.stats.clear()
+    chaos.victim(without)
+    assert with_leader.random() == without.random()
+
+
+class FakeRun:
+    """a tiny run built by hand: node0 leads term 5 from t=0.5 and the others follow it"""
+
+    def __init__(self, end=30.0):
+        self.raw = {name: [] for name in explain.RAW_KEYS}
+        self.raw["window"] = [1.0, end, end]
+        for node in range(5):
+            if node == 0: self.change(0.5, 0, 4, 5, 1, 2, 0, "won", 0)
+            else: self.change(0.5, node, 4, 5, 0, 0, 0, "ae", 0)
+
+    def acks(self, node, t0, t1, every=0.01):
+        t = t0
+        while t <= t1 + 1e-9:
+            self.raw["acks"].append(round(t, 4))
+            self.raw["ack_nodes"].append(node)
+            t += every
+
+    def change(self, t, node, old_term, new_term, old_role, new_role, leader, cause, sender):
+        self.raw["changes"].append([t, node, old_term, new_term, old_role, new_role, leader, cause, sender])
+
+    def elect(self, t, node, term, old_term=None, old_role=0):
+        self.raw["elections"].append([t, node, term])
+        self.change(t, node, term - 1 if old_term is None else old_term, term, old_role, 1, -1, "timeout", node)
+
+    def win(self, t, node, term, ready_after=0.002):
+        self.change(t, node, term, term, 1, 2, node, "won", node)
+        self.raw["noops"].append([t, node, term, 1000])
+        self.raw["ready"].append([t + ready_after, node, term, 1000])
+
+    def follow(self, t, node, term, leader, old_term=None, old_role=0, cause="ae", sender=None):
+        self.change(t, node, term if old_term is None else old_term, term, old_role, 0, leader, cause, leader if sender is None else sender)
+
+    def applied(self, t, node, text):
+        self.raw["applied"].append([t, node, text])
+
+    def result(self):
+        order = sorted(range(len(self.raw["acks"])), key=lambda i: self.raw["acks"][i])
+        self.raw["acks"] = [self.raw["acks"][i] for i in order]
+        self.raw["ack_nodes"] = [self.raw["ack_nodes"][i] for i in order]
+        self.raw["window"] = [1.0, self.raw["acks"][-1], self.raw["acks"][-1]]
+        return explain.explain(self.raw)
+
+
+def near(a, b, tol=0.002):
+    return abs(a - b) <= tol
+
+def test_a_link_setting_applied_while_a_node_restarts_survives_its_booted_note():
+    run = FakeRun()
+    run.applied(5.0, 2, "dead")
+    run.applied(6.0, 2, "link 0 0 0 24")
+    run.applied(6.03, 2, "alive 5")
+    model = explain.Model(run.raw)
+    assert model.knobs[2][0].at(7.0) == (0, 0, 24)
+
+def test_a_crash_clears_the_link_settings_the_dead_process_had():
+    run = FakeRun()
+    run.applied(4.0, 2, "link 0 0 0 24")
+    run.applied(5.0, 2, "dead")
+    run.applied(6.03, 2, "alive 5")
+    assert explain.Model(run.raw).knobs[2][0].at(7.0) == (0, 0, 0)
+
+def test_explain_crashing_on_odd_data_keeps_the_run_and_records_the_error():
+    summary = {"metrics": {"healthy_per_sec": 100.0, "oos": 1.5}}
+    explain.add_to(summary, {"window": [1.0, 2.0, 2.0], "changes": [[0.5, 0]]}, None)
+    assert "explain" not in summary
+    assert "ValueError" in summary["explain_error"]
+    assert summary["metrics"] == {"healthy_per_sec": 100.0, "oos": 1.5}
+
+
+def test_explain_add_to_puts_the_result_and_its_headline_in_the_summary():
+    run = FakeRun()
+    run.acks(0, 1.0, 5.0)
+    run.result()
+    summary = {"metrics": {"healthy_per_sec": 100.0}}
+    explain.add_to(summary, run.raw, None)
+    assert "explain_error" not in summary
+    assert summary["explain"]["oos"] == explain.explain(run.raw)["oos"]
+    assert "oos_no_majority" in summary["metrics"] and "elections_necessary" in summary["metrics"]
+
+
+def test_explain_a_leader_crash_is_noticing_then_electing_then_the_first_write():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    run.applied(10.0, 0, "dead")
+    run.elect(10.2, 1, 6)
+    for node in (2, 3, 4): run.follow(10.201, node, 6, -1, old_term=5, cause="vreq", sender=1)
+    run.win(10.25, 1, 6)
+    for node in (2, 3, 4): run.follow(10.251, node, 6, 1)
+    run.acks(1, 10.26, 20.0)
+    result = run.result()
+    by = result["by_cause"]
+    assert near(by["noticing"], 0.2) and near(by["electing"], 0.05) and near(by["first_write"], 0.01), by
+    assert near(sum(by.values()), result["oos"], 1e-9) and near(result["oos"], 0.26)
+    assert [e[3] for e in result["elections"]["list"]] == ["necessary"]
+
+def test_explain_a_follower_cut_from_the_leader_removes_a_working_leader():
+    run = FakeRun()
+    run.applied(10.0, 0, "link 1 0 0 100")
+    run.applied(10.0, 1, "link 0 0 0 100")
+    run.acks(0, 1.0, 10.25)
+    run.elect(10.2, 1, 6)
+    for node in (2, 3, 4): run.follow(10.201, node, 6, -1, old_term=5, cause="vreq", sender=1)
+    run.change(10.25, 0, 5, 6, 2, 0, -1, "aeres", 2)
+    run.win(10.21, 1, 6)
+    for node in (2, 3, 4): run.follow(10.211, node, 6, 1)
+    run.follow(10.4, 0, 6, 1, cause="ae")
+    run.acks(1, 10.45, 20.0)
+    result = run.result()
+    assert result["by_cause"]["removed_leader"] > 0 and near(result["by_cause"]["removed_leader"], result["oos"], 1e-9)
+    assert [e[3] for e in result["elections"]["list"]] == ["removed_leader"]
+
+def test_explain_stops_blaming_the_removal_once_the_removed_leader_could_not_have_served_anyway():
+    run = FakeRun()
+    run.applied(10.0, 0, "link 1 0 0 100")
+    run.applied(10.0, 1, "link 0 0 0 100")
+    run.acks(0, 1.0, 10.25)
+    run.elect(10.2, 1, 6)
+    for node in (2, 3, 4): run.follow(10.201, node, 6, -1, old_term=5, cause="vreq", sender=1)
+    run.change(10.25, 0, 5, 6, 2, 0, -1, "aeres", 2)
+    run.applied(10.35, 0, "dead")
+    run.elect(10.5, 2, 7)
+    run.win(10.55, 2, 7)
+    for node in (1, 3, 4): run.follow(10.551, node, 7, 2, old_term=6)
+    run.acks(2, 10.6, 20.0)
+    result = run.result()
+    by = result["by_cause"]
+    assert near(by["removed_leader"], 0.1), by
+    assert near(by["electing"], 0.2) and near(by["removed_leader"] + by["electing"] + by["retrying"] + by["first_write"], result["oos"], 1e-9), by
+
+def test_explain_a_deaf_leader_with_loyal_followers_is_leader_cant_hear():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    for node in (1, 2, 3, 4): run.applied(10.0, node, "link 0 0 0 100")
+    for node in (1, 2, 3, 4): run.applied(15.0, node, "link 0 0 0 0")
+    run.acks(0, 15.01, 20.0)
+    result = run.result()
+    assert near(result["by_cause"]["cant_hear"], result["oos"], 1e-9) and near(result["oos"], 5.01)
+
+def test_explain_a_majority_crash_is_no_majority_and_its_elections_are_hopeless():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    for node in (2, 3, 4): run.applied(10.0, node, "dead")
+    run.elect(10.3, 1, 6)
+    for node in (2, 3, 4): run.applied(14.0, node, "alive 5")
+    for node in (2, 3, 4): run.follow(14.0, node, 5, 0)
+    run.acks(0, 14.2, 20.0)
+    result = run.result()
+    assert near(result["by_cause"]["no_majority"], 4.0) and "hopeless" in [e[3] for e in result["elections"]["list"]]
+
+def test_explain_a_split_vote_makes_retries_and_extra_election_rounds():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    run.applied(10.0, 0, "dead")
+    run.elect(10.2, 1, 6)
+    run.elect(10.201, 2, 6)
+    run.elect(10.45, 1, 7, old_term=6, old_role=1)
+    run.win(10.5, 1, 7)
+    for node in (2, 3, 4): run.follow(10.501, node, 7, 1, old_term=6, old_role=1 if node == 2 else 0)
+    run.acks(1, 10.52, 20.0)
+    result = run.result()
+    classes = [e[3] for e in sorted(result["elections"]["list"])]
+    assert classes == ["necessary", "retry", "retry"], classes
+    by = result["by_cause"]
+    assert near(by["electing"], 0.25) and near(by["retrying"], 0.05), by
+
+def test_explain_an_isolated_follower_calling_elections_nobody_hears_is_harmless():
+    run = FakeRun()
+    run.applied(10.0, 4, "connect none")
+    run.elect(10.3, 4, 6)
+    run.acks(0, 1.0, 20.0)
+    result = run.result()
+    assert [e[3] for e in result["elections"]["list"]] == ["harmless"] and result["oos"] == 0
+
+def test_explain_a_stale_term_from_an_old_isolated_election_is_blamed_on_that_election():
+    run = FakeRun()
+    run.applied(10.0, 4, "connect none")
+    run.elect(10.5, 4, 6)
+    run.elect(10.8, 4, 7, old_role=1)
+    run.applied(12.0, 4, "connect all")
+    run.acks(0, 1.0, 12.05)
+    run.change(12.05, 0, 5, 7, 2, 0, -1, "aeres", 4)
+    for node in (1, 2, 3): run.follow(12.06, node, 7, -1, old_term=5, cause="vreq", sender=4)
+    run.elect(12.25, 2, 8)
+    run.win(12.3, 2, 8)
+    run.acks(2, 12.35, 20.0)
+    result = run.result()
+    by_term = {e[2]: e[3] for e in result["elections"]["list"]}
+    assert by_term[6] == "harmless" and by_term[7] == "removed_leader", by_term
+    assert near(result["by_cause"]["removed_leader"], result["oos"], 1e-9)
+
+def test_explain_a_leader_waiting_on_a_snapshot_is_catching_up():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    for node in (1, 2, 3): run.applied(10.0, node, "dead")
+    for node in (1, 2, 3): run.applied(13.0, node, "alive 5")
+    for node in (1, 2, 3): run.follow(13.0, node, 5, 0)
+    run.raw["snaps"].append([13.01, "sent", 0, 1, 0, 0])
+    run.raw["stats"].append([13.1, 0, 5, 2, 0, 5000, 5100, 30] + [0, 50, 50, 50, 50] + [5100, 0, 0, 0, 5100])
+    run.raw["snaps"].append([13.6, "installed", 1, 5000, 400000, 90000])
+    run.acks(0, 13.7, 20.0)
+    result = run.result()
+    by = result["by_cause"]
+    assert near(by["no_majority"], 3.0) and near(by["catching_up"], 0.7), by
+    assert any(seg[2] == "catching_up" and seg[3] == "snapshot" for seg in result["segments"])
+
+def test_explain_time_the_test_itself_was_frozen_is_its_own_cause():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    run.raw["stalls"].append([10.0, 10.3])
+    run.acks(0, 10.3, 20.0)
+    result = run.result()
+    assert near(result["by_cause"]["test_stalled"], 0.3)
+
+def test_explain_every_outage_second_lands_in_exactly_one_cause():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    run.applied(10.0, 0, "dead")
+    run.raw["stalls"].append([10.05, 10.1])
+    run.elect(10.2, 1, 6)
+    run.win(10.25, 1, 6)
+    run.acks(1, 10.6, 12.0)
+    for node in (2, 3, 4): run.applied(12.0, node, "dead")
+    run.acks(1, 19.0, 20.0)
+    result = run.result()
+    assert near(sum(result["by_cause"].values()), result["oos"], 1e-9)
+    assert all(a[1] <= b[0] + 1e-9 for a, b in zip(result["segments"], result["segments"][1:]))
+
+
+def write_log_with(rows):
+    log = checks.WriteLog()
+    for kind, key, seq, outcome, began, ended, node, server in rows:
+        log.add_client(kind, key, seq, outcome, began, ended, node)
+        if server: log.add_server(key, seq, server)
+    return log
+
+def steady_run():
+    run = FakeRun()
+    run.acks(0, 1.0, 20.0)
+    run.raw["window"] = [1.0, 20.0, 20.0]
+    return run
+
+def failed_reasons(log, run, healthy=100.0):
+    result = explain.explain_writes(log, explain.Model(run.raw), [], run.raw["window"], healthy, 0.0)
+    return {(row["outcome"], row["reason"]): row["count"] for row in result["failed"]["rows"]}
+
+def test_a_timeout_sent_to_a_dead_node_is_blamed_on_the_node_being_down():
+    run = steady_run()
+    run.applied(5.0, 3, "dead")
+    log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 3, None)])
+    assert failed_reasons(log, run) == {("timeout", "node was down or frozen"): 1}
+
+def test_a_timeout_the_leader_committed_later_is_too_slow_not_lost():
+    run = steady_run()
+    log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 0, (0, 6.001, 0.1, 0.2, 1400.0, 0.1, 2))])
+    assert failed_reasons(log, run) == {("timeout", "committed after the client gave up (over 1 s)"): 1}
+
+def test_an_idk_from_a_node_that_knew_no_leader_says_so():
+    run = steady_run()
+    log = write_log_with([(0, "c1k1", 4, "idk", 6.0, 6.001, 2, (2, 6.0005, 0.01, 0, 0, 0.02, 0))])
+    assert failed_reasons(log, run) == {("idk", "the node knew no leader"): 1}
+
+def test_scout_failures_are_not_counted_as_failed_writes():
+    run = steady_run()
+    log = write_log_with([(1, "s1k1", 4, "idk", 6.0, 6.001, 2, (2, 6.0005, 0.01, 0, 0, 0.02, 0))])
+    assert failed_reasons(log, run) == {}
+
+def latency_log(slow_commit_ms=40.0, n=200, began=2.0):
+    rows = []
+    for i in range(n):
+        commit = slow_commit_ms if i == n - 1 else 1.0
+        total = (0.1 + 0.2 + commit + 0.1 + 0.6) / 1000
+        rows.append((0, f"c1k{i}", i, "ok", began + i * 0.01, began + i * 0.01 + total, 0, (0, began + i * 0.01, 0.1, 0.2, commit, 0.1, 2)))
+    return write_log_with(rows)
+
+def test_the_slowest_writes_show_which_phase_made_them_slow():
+    run = steady_run()
+    result = explain.explain_writes(latency_log(), explain.Model(run.raw), [], run.raw["window"], 100.0, 0.0)
+    bands = {band["name"]: band for band in result["latency"]["bands"]}
+    assert near(bands["p50"]["phases"]["replication"], 1.0, 0.01) and near(bands["p50"]["phases"]["outside"], 0.6, 0.01)
+    assert near(bands["max"]["phases"]["replication"], 40.0, 0.01)
+    assert result["latency"]["slowest"]["dominant"] == {"replication": 2}
+
+def test_the_slowest_tenth_of_a_percent_is_reported_on_its_own():
+    run = steady_run()
+    result = explain.explain_writes(latency_log(n=1000, began=2.0), explain.Model(run.raw), [], run.raw["window"], 100.0, 0.0)
+    tenth = result["latency"]["slowest_tenth"]
+    assert tenth["n"] == 1 and tenth["dominant"] == {"replication": 1} and near(tenth["threshold_ms"], 41.0, 0.01)
+
+def test_slow_writes_during_a_lossy_link_are_tagged_with_it():
+    run = steady_run()
+    run.applied(2.95, 0, "link 2 0 0 30")
+    result = explain.explain_writes(latency_log(n=100, began=2.0), explain.Model(run.raw), [], run.raw["window"], 100.0, 0.0)
+    during = {row["tag"]: row for row in result["latency"]["slowest"]["during"]}
+    assert during["lossy link"]["slow"] == 1.0
+
+def test_lost_throughput_splits_into_outage_time_and_slow_time():
+    run = steady_run()
+    log = latency_log(n=10)
+    result = explain.explain_writes(log, explain.Model(run.raw), [[5.0, 6.0, "noticing", ""]], [1.0, 11.0, 11.0], 100.0, 1.0)
+    t = result["throughput"]
+    assert t["expected"] == 1000 and t["acked"] == 10 and t["lost_in_outages"] == 100 and t["lost_while_serving"] == 890
+    assert t["by_cause"]["noticing"] == 100
+
+
+def saved_run(seed, oos, label="baseline", writes_per_sec=1000.0, removed=0.0):
+    return {"run": {"id": f"r{seed}{label}", "seed": seed, "label": label},
+            "summary": {"passed": True, "metrics": {"oos": oos, "writes_per_sec": writes_per_sec, "p99": 7.0, "elections": 100,
+                                                    "oos_removed_leader": removed}}}
+
+def test_compare_pairs_runs_by_seed_and_skips_the_unmatched():
+    before = [saved_run(1, 60.0), saved_run(2, 50.0), saved_run(3, 40.0)]
+    after = [saved_run(2, 45.0, "prevote"), saved_run(1, 30.0, "prevote"), saved_run(9, 10.0, "prevote")]
+    pairs, only_before, only_after = compare.pair(before, after)
+    assert [seed for seed, b, a in pairs] == [1, 2] and only_before == [3] and only_after == [9]
+
+def test_compare_reports_the_median_change_and_how_many_seeds_got_better():
+    before = [saved_run(1, 60.0), saved_run(2, 50.0), saved_run(3, 40.0)]
+    after = [saved_run(1, 30.0, "pv"), saved_run(2, 45.0, "pv"), saved_run(3, 41.0, "pv")]
+    pairs, _, _ = compare.pair(before, after)
+    row = compare.change(pairs, "oos", lower_is_better=True)
+    assert row["median"] == -5.0 and row["better"] == 2 and row["of"] == 3
+
+def test_compare_splits_one_folder_by_label():
+    runs = [saved_run(1, 60.0), saved_run(1, 30.0, "pv"), saved_run(2, 50.0), saved_run(2, 45.0, "pv")]
+    groups = compare.by_label(runs)
+    assert sorted(groups) == ["baseline", "pv"] and len(groups["pv"]) == 2
+
+def test_compare_counts_print_as_whole_numbers():
+    assert compare.fmt(25.0, count=True) == "25" and compare.fmt(1234.0, count=True) == "1,234"
+    assert compare.fmt(0.54) == "0.54" and compare.fmt(429.0) == "429"
+
+def test_compare_luck_is_how_often_coin_flips_look_at_least_this_good():
+    assert compare.luck(better=2, worse=0) == 0.25
+    assert compare.luck(better=5, worse=0) == 1 / 32
+    assert compare.luck(better=4, worse=1) == 6 / 32
+    assert compare.luck(better=1, worse=1) == 0.75
+    assert compare.luck(better=0, worse=0) is None
+
+def test_compare_ties_count_as_neither_better_nor_worse():
+    before = [saved_run(1, 60.0), saved_run(2, 50.0), saved_run(3, 40.0)]
+    after = [saved_run(1, 60.0, "pv"), saved_run(2, 45.0, "pv"), saved_run(3, 41.0, "pv")]
+    pairs, _, _ = compare.pair(before, after)
+    row = compare.change(pairs, "oos", lower_is_better=True)
+    assert row["better"] == 1 and row["worse"] == 1 and row["of"] == 3
 
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_")]

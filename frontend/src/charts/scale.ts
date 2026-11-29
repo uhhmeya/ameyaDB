@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 export const NODE_COLORS = ['var(--n0)', 'var(--n1)', 'var(--n2)', 'var(--n3)', 'var(--n4)']
-export const VARIANT_COLORS = ['var(--n0)', 'var(--n1)', 'var(--n2)']
 
 export function niceCeil(value: number): number {
     if (value <= 0) return 1

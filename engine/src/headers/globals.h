@@ -110,5 +110,24 @@ string read_snap();
 xnt install_snap(const string& snap);
 string log_stat();
 string net_stat();
+string rcv_stat();
 int get_flag(const string& name, int fallback);
 void disk_stall();
+
+// what one client write went through on this node. only read by the dashboard's logging, never by raft
+enum Write_End {
+    W_COMMITTED      = 0,
+    W_NOT_LEADER     = 1,
+    W_NO_LEADER      = 2,
+    W_STEPPED_DOWN   = 3,
+    W_COMMIT_TIMEOUT = 4,
+    W_LOST_BEFORE    = 5,
+};
+struct write_trace {
+    steady_clock::time_point locked{};
+    steady_clock::time_point appended{};
+    steady_clock::time_point done{};
+    int sent_now{0};
+    int end{W_LOST_BEFORE};
+};
+extern thread_local write_trace this_write;

@@ -226,3 +226,43 @@ void drain_notes_4ever() {
 unsigned long long get_notes_lost() {
     return notes_lost.load();
 }
+
+long long wall_us_now() {
+    long long wall_us = 0, err_us = -1;
+    get_cur_time(wall_us, err_us);
+    return wall_us;
+}
+
+static mutex writes_mutex;
+static string writes_batch;
+static int writes_in_batch = 0;
+
+void log_write(const string &k, const string &v, int end, long long t_us, long long lock_us, long long disk_us,
+               long long commit_us, long long reply_us, int sent_now, bool replied) {
+    string record = k + " " + v + " " + to_string(end) + " " + to_string(t_us) + " " + to_string(lock_us) + " "
+                  + to_string(disk_us) + " " + to_string(commit_us) + " " + to_string(reply_us) + " "
+                  + to_string(sent_now) + " " + (replied ? "1" : "0");
+    string full;
+    {
+        lock_guard g(writes_mutex);
+        if (!writes_batch.empty()) writes_batch += '|';
+        writes_batch += record;
+        if (++writes_in_batch < 400) return;
+        full.swap(writes_batch);
+        writes_in_batch = 0;
+    }
+    note("writes", full);
+}
+
+void drain_writes_4ever() {
+    while (true) {
+        sleep_for(milliseconds(100));
+        string batch;
+        {
+            lock_guard g(writes_mutex);
+            batch.swap(writes_batch);
+            writes_in_batch = 0;
+        }
+        if (!batch.empty()) note("writes", batch);
+    }
+}

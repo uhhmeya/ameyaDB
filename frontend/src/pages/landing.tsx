@@ -5,7 +5,7 @@ import type { Frame, RunHeader, Summary } from '../hooks/useRelay.tsx'
 
 type LandingProps = {
     connected: boolean
-    openSavedRun: (saved: { run: RunHeader, frames: Frame[], summary: Summary | null }) => void
+    openSavedRun: (saved: { run: RunHeader, frames: Frame[], summary: Summary | null, raw?: unknown }) => void
 }
 
 function Landing({ connected, openSavedRun }: LandingProps) {
