@@ -13,21 +13,30 @@
 #include <random>
 #include <algorithm>
 #include <iterator>
+#include <fcntl.h>
+#include <unistd.h>
+#include <cstring>
+#include <cerrno>
 
 static const string SNAP_DIR_PATH = "../output/snaps/";
 static const string WAL_PATH      = "../output/wal.txt";
+static const string WAL_DIR_PATH  = "../output/";
 
 static unordered_map<string, string> db;
 static shared_mutex db_mutex;
 static ofstream wal;
+static int wal_fd = -1;
 static mutex log_mutex;
 static mutex snap_mutex;
+static mutex sync_mutex;
 static str_arr_2D prev_snap_arr;
 static str_arr_1D dk;
 static vector<entry> log_vector;
 static xnt snap_index = 0;
 static xnt snap_term  = 0;
 static xnt applied_idx = 0;
+static atomic<xnt> flushed_idx{0};
+static xnt synced_idx = 0;
 static unsigned long long apply_hash = 0;
 
 static string serialize_entry(const entry& e) {
@@ -39,6 +48,45 @@ static string serialize_entry(const entry& e) {
            to_string(e.log_index)                 + " " +
            to_string(e.term)                      + " " +
            to_string(e.checksum)                  + "\n";
+}
+
+static void must(bool ok, const string &what) {
+    if (!ok) {
+        print("FATAL: " + what + ": " + string(strerror(errno)));
+        abort();
+    }
+}
+
+static int sync_data(int fd) {
+#ifdef __APPLE__
+    return fsync(fd);
+#else
+    return fdatasync(fd);
+#endif
+}
+
+static void sync_file(const string &file_path) {
+    int fd = open(file_path.c_str(), O_RDONLY);
+    must(fd >= 0, "open " + file_path);
+    must(fsync(fd) == 0, "fsync " + file_path);
+    close(fd);
+}
+
+static void sync_dir(const string &dir_path) {
+    int fd = open(dir_path.c_str(), O_RDONLY | O_DIRECTORY);
+    must(fd >= 0, "open " + dir_path);
+    must(fsync(fd) == 0, "fsync " + dir_path);
+    close(fd);
+}
+
+static void reopen_wal(xnt durable_idx) {
+    lock_guard s(sync_mutex);
+    wal.close(); wal.open(WAL_PATH, ios::app);
+    if (wal_fd >= 0) close(wal_fd);
+    wal_fd = open(WAL_PATH.c_str(), O_RDONLY);
+    must(wal.is_open() && wal_fd >= 0, "reopen wal");
+    flushed_idx = durable_idx;
+    synced_idx = durable_idx;
 }
 
 static xnt term_at(xnt idx) {
@@ -53,9 +101,11 @@ static void chop_wal(xnt idx) {
     ofstream new_wal(WAL_PATH + string(".tmp"));
     for (auto& e : log_vector) new_wal << serialize_entry(e);
     new_wal.flush(); new_wal.close();
+    sync_file(WAL_PATH + string(".tmp"));
 
     rename((WAL_PATH + string(".tmp")).c_str(), WAL_PATH.c_str());
-    wal.close(); wal.open(WAL_PATH, ios::app);
+    sync_dir(WAL_DIR_PATH);
+    reopen_wal(idx);
 }
 
 void apply_entries(xnt commit_idx) {
@@ -93,8 +143,8 @@ xnt append_entry(const string& k, const string& v, xnt term) {
 
         wal << serialize_entry(e);
         wal.flush();
-        disk_stall();
         log_vector.push_back(e);
+        flushed_idx = e.log_index;
     }
 
     return e.log_index;
@@ -115,9 +165,24 @@ void append_entries(const vector<entry>& suffix) {
         log_vector.push_back(e);
     }
     wal.flush();
-    if (!suffix.empty()) disk_stall();
-
     log_index = snap_index + log_vector.size();
+    flushed_idx = log_index.load();
+
+    lock_guard s(sync_mutex);
+    if (synced_idx >= flushed_idx) return;
+    must(sync_data(wal_fd) == 0, "fdatasync wal");
+    disk_stall();
+    synced_idx = flushed_idx;
+}
+
+xnt sync_wal() {
+    lock_guard s(sync_mutex);
+    xnt target = flushed_idx.load();
+    if (synced_idx >= target) return target;
+    must(sync_data(wal_fd) == 0, "fdatasync wal");
+    disk_stall();
+    synced_idx = target;
+    return target;
 }
 
 string apply_r(const string& k) {
@@ -129,7 +194,8 @@ string apply_r(const string& k) {
 void ensure_wal_is_open() {
     create_directories(SNAP_DIR_PATH);
     wal.open(WAL_PATH, ios::app);
-    if (!wal.is_open())
+    wal_fd = open(WAL_PATH.c_str(), O_RDONLY);
+    if (!wal.is_open() || wal_fd < 0)
         throw runtime_error("[main] could not setup write handler");
 }
 
@@ -161,9 +227,11 @@ void truncate_wal(xnt snap_idx, xnt last_term) {
             new_wal << line << "\n";
     }
     new_wal.flush(); new_wal.close(); old_wal.close();
+    sync_file(WAL_PATH + string(".tmp"));
 
     rename((WAL_PATH + string(".tmp")).c_str(), WAL_PATH.c_str());
-    wal.close(); wal.open(WAL_PATH, ios::app);
+    sync_dir(WAL_DIR_PATH);
+    reopen_wal(flushed_idx.load());
 
     auto cut = std::find_if(log_vector.begin(), log_vector.end(),
                             [&](const entry& e){ return e.log_index > snap_idx; });
@@ -207,7 +275,9 @@ void take_pics() {
         f << snap_idx << " " << last_term << " " << snap_hash << "\n";
         for (auto& [k, v] : wip_snap_arr) f << k << " " << v << "\n";
         f.flush(); f.close();
+        sync_file(SNAP_DIR_PATH + "snap" + ".tmp");
         rename((SNAP_DIR_PATH + "snap" + ".tmp").c_str(), (SNAP_DIR_PATH + "snap").c_str());
+        sync_dir(SNAP_DIR_PATH);
 
         xnt cut_idx = min(snap_idx, oldest_idx_a_follower_needs);
         xnt cut_term;
@@ -295,6 +365,7 @@ void replay_wal(xnt snap_idx) {
         highest_idx = idx;
     }
     log_index.store(highest_idx);
+    flushed_idx = highest_idx;
 }
 
 optional<entry> get_last_log_entry() {
@@ -394,7 +465,9 @@ xnt install_snap(const string& snap) {
     ofstream tmp(SNAP_DIR_PATH + "snap" + ".tmp");
     tmp << snap;
     tmp.flush(); tmp.close();
+    sync_file(SNAP_DIR_PATH + "snap" + ".tmp");
     rename((SNAP_DIR_PATH + "snap" + ".tmp").c_str(), (SNAP_DIR_PATH + "snap").c_str());
+    sync_dir(SNAP_DIR_PATH);
 
     truncate_wal(snap_idx, last_term);
 
@@ -406,6 +479,7 @@ xnt install_snap(const string& snap) {
     applied_idx = snap_idx;
     apply_hash = snap_hash;
     log_index = snap_index + log_vector.size();
+    flushed_idx = log_index.load();
 
     return snap_idx;
 }

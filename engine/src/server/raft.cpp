@@ -26,6 +26,7 @@ static const string RAFT_TMP_PATH = "../output/raft.tmp";
 
 static mutex ROCK;
 static condition_variable committed;
+static condition_variable appended;
 
 static xnt curTerm;
 static int votedFor;
@@ -48,8 +49,8 @@ thread_local write_trace this_write;
 static bool prevote_on() { return get_flag("prevote", 0) == 1; }
 static bool checkquorum_on() { return get_flag("checkquorum", 0) == 1; }
 
-static int election_ms() { return get_flag("election_ms", 150); }
-static int heartbeat_ms() { return get_flag("heartbeat_ms", 50); }
+static int election_ms() { return get_flag("election_ms", 1000); }
+static int heartbeat_ms() { return get_flag("heartbeat_ms", 100); }
 
 static void must(bool ok, const string &what)
 {
@@ -324,6 +325,23 @@ static void HBthread() {
     }
 }
 
+static void SYNCthread() {
+    unique_lock g(ROCK);
+    while (true) {
+        if (!appended.wait_for(g, milliseconds(heartbeat_ms()), [] { return role == LEADER && ack_len[myNodeID] < get_log_idx(); }))
+            continue;
+
+        xnt term_when_SYNC = curTerm;
+        g.unlock();
+        xnt synced = sync_wal();
+        g.lock();
+
+        if (role != LEADER || curTerm != term_when_SYNC || synced <= ack_len[myNodeID]) continue;
+        ack_len[myNodeID] = synced;
+        commit_log_entries();
+    }
+}
+
 static void STATthread() {
     while (true) {
         sleep_for(milliseconds(250));
@@ -355,6 +373,7 @@ void raft_init() {
     set_new_deadline();
     thread(Ethread).detach();
     thread(HBthread).detach();
+    thread(SYNCthread).detach();
     thread(STATthread).detach();
 }
 
@@ -368,13 +387,13 @@ bool onWrite(const string &k, const string &v) {
     xnt term_when_WR = curTerm;
     xnt log_idx = append_entry(k, v, curTerm);
     this_write.appended = steady_clock::now();
-    ack_len[myNodeID] = log_idx;
 
     for (int node = 0; node < NUM_NODES; node++) {
         if (node == myNodeID || sent_len[node] != log_idx - 1) continue;
         replicate(node);
         this_write.sent_now++;
     }
+    appended.notify_one();
 
     for (int tries = 0; tries < 40 && commit_idx < log_idx && curTerm == term_when_WR; tries++)
         committed.wait_for(g, milliseconds(50));
@@ -582,8 +601,7 @@ void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
         sent_len.assign(NUM_NODES, log_len);
         ack_len.assign(NUM_NODES, 0);
 
-        ack_len[myNodeID] = append_entry(NO_OP, NO_OP, curTerm);
-        noop_idx = ack_len[myNodeID];
+        noop_idx = append_entry(NO_OP, NO_OP, curTerm);
         ready_noted = false;
         note("noop", to_string(curTerm) + " " + to_string(noop_idx));
         log_change(was, "won", myNodeID);
@@ -592,5 +610,6 @@ void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
             if (node == myNodeID) continue;
             replicate(node);
         }
+        appended.notify_one();
     }
 }

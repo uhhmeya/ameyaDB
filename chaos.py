@@ -9,6 +9,7 @@ from checks import NUM_NODES, ALL_LINKS
 send_to_node = None
 flags = ""
 hard = True
+election_ms = 1000
 
 cuts = {}
 gray = {}
@@ -20,8 +21,9 @@ changed = set()
 
 
 def begin_run(new_flags, new_hard):
-    global flags, hard
+    global flags, hard, election_ms
     flags, hard = new_flags, new_hard
+    election_ms = float(dict(flag.split("=", 1) for flag in flags.split() if "=" in flag).get("election_ms", 1000))
     for record in (cuts, gray, disks, told, busy_until):
         record.clear()
     del faults[:]
@@ -141,7 +143,7 @@ async def crash(node, seconds):
 
 async def pause(node, ms):
     if is_busy(node): return None
-    fault = record("freeze node%d for %dms" % (node, ms), "pause", [node], deadly=ms >= 500)
+    fault = record("freeze node%d for %dms" % (node, ms), "pause", [node], deadly=ms >= election_ms)
     fault["t1"] = round(fault["t0"] + ms / 1000, 3)
     busy_until[node] = time.time() + ms / 1000
     await send_to_node(node, "pause %d" % ms)

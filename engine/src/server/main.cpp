@@ -131,6 +131,10 @@ static void set_keepalive(int fd) {
     setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
     setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
 }
+static void set_nodelay(int fd) {
+    int on = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+}
 static bool resolve_ipv4(const string &host, in_addr &out) {
     if (inet_pton(AF_INET, host.c_str(), &out) == 1)
         return true;
@@ -180,6 +184,7 @@ static void hang_up(int peer_id, int fd) {
 
 static void put_acceptor_on_wire(int peerFD) {
     set_keepalive(peerFD);
+    set_nodelay(peerFD);
 
     int sender_id = read_hello(peerFD);
     if (sender_id == -1) {
@@ -456,6 +461,7 @@ static int initiate_to_peer(int peer_id) {
 
         if (connect_with_timeout(fd, addr, 500)) {
             set_keepalive(fd);
+            set_nodelay(fd);
             char msg[1 + sizeof(int)];
             msg[0] = HELLO;
             memcpy(&msg[1], &myNodeID, sizeof(myNodeID));
@@ -573,6 +579,7 @@ static void accept_clients_4ever(int listener) {
     while (true) {
         int fd = accept(listener, nullptr, nullptr);
         if (fd < 0) continue;
+        set_nodelay(fd);
         thread([fd] { serve_client(fd); }).detach();
     }
 }
@@ -672,3 +679,5 @@ int main(int argc, char *argv[]) {
     }
     accept_4ever(listener);
 }
+
+

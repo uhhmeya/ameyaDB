@@ -33,6 +33,8 @@ SCOUT_EVERY_SEC = 0.025
 SCOUT_TIMEOUT_SEC = 0.3
 FRAME_EVERY_SEC = 0.5
 STALL_MS = 50
+CLIENTS = 10
+THINK_MS = 5
 
 config = {
     "seed": None,
@@ -41,8 +43,9 @@ config = {
     "label": "",
     "fresh": True,
     "hard": True,
-    "clients": 10,
-    "think_ms": 5,
+    "faults": True,
+    "clients": CLIENTS,
+    "think_ms": THINK_MS,
     "keys": 200,
     "gap": 3.0,
     "runs": 1,
@@ -471,8 +474,10 @@ async def run_one(run):
 
     phase = "faults"
     faults_began = checks.now()
-    if is_cluster_up:
+    if is_cluster_up and run["faults"]:
         await chaos.random_chaos(rng, run["seconds"], run["gap"])
+    elif is_cluster_up:
+        await asyncio.sleep(run["seconds"])
 
     phase = "heal"
     await chaos.heal()
@@ -517,15 +522,17 @@ async def run_one(run):
     return summary
 
 
-def variant_name(flags):
-    on = sorted(name if value == 1 else f"{name}={value}" for name, value in flags.items())
+def variant_name(run):
+    on = sorted(name if value == 1 else f"{name}={value}" for name, value in run["flags"].items())
+    if not run["faults"]: on.insert(0, "quiet")
+    if (run["clients"], run["think_ms"]) != (CLIENTS, THINK_MS): on.append(f"{run['clients']}x{run['think_ms']}ms")
     return "+".join(on) or "baseline"
 
 def new_run(**changes):
     run = dict(config, **changes)
     if run["seed"] is None: run["seed"] = secrets.randbits(48)
-    run["label"] = run["label"] or variant_name(run["flags"])
-    run["id"] = time.strftime("%Y%m%d-%H%M%S") + "-chaos"
+    run["label"] = run["label"] or variant_name(run)
+    run["id"] = time.strftime("%Y%m%d-%H%M%S") + ("-chaos" if run["faults"] else "-quiet")
     return run
 
 async def main():

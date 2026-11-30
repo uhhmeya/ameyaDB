@@ -23,6 +23,9 @@ function Run({ connected, sendMsg, status }: RunProps) {
     const [label, setLabel] = useState('')
     const [seed, setSeed] = useState('')
     const [runs, setRuns] = useState('1')
+    const [faults, setFaults] = useState(true)
+    const [clients, setClients] = useState('10')
+    const [thinkMs, setThinkMs] = useState('5')
 
     useEffect(() => {
         if (!connected) navigate('/')
@@ -35,13 +38,18 @@ function Run({ connected, sendMsg, status }: RunProps) {
         const [name, value] = pair.split('=')
         if (name && value && !Number.isNaN(Number(value))) flags[name] = Number(value)
     }
-    const variant = Object.keys(flags).sort().map(name => flags[name] === 1 ? name : `${name}=${flags[name]}`).join('+') || 'baseline'
+    const load = { clients: Math.max(1, Number(clients) || 10), think_ms: Math.max(0, Number(thinkMs) || 0) }
+    const variant = [
+        ...(faults ? [] : ['quiet']),
+        ...Object.keys(flags).sort().map(name => flags[name] === 1 ? name : `${name}=${flags[name]}`),
+        ...(load.clients !== 10 || load.think_ms !== 5 ? [`${load.clients}x${load.think_ms}ms`] : []),
+    ].join('+') || 'baseline'
 
     function runTest() {
         const total = (Number(minutes) || 0) * 60 + (Number(seconds) || 0)
         sendMsg({
             to: "relay", msg: "run",
-            config: { seconds: total || 300, seed: seed.trim() === '' ? null : Number(seed), runs: Math.max(1, Number(runs) || 1), hard, flags, label },
+            config: { seconds: total || 300, seed: seed.trim() === '' ? null : Number(seed), runs: Math.max(1, Number(runs) || 1), hard, flags, label, faults, ...load },
         })
         navigate('/debug')
     }
@@ -58,11 +66,19 @@ function Run({ connected, sendMsg, status }: RunProps) {
         content = (
             <div className="run-form">
                 <p className="run-about">
-                    random chaos: crashes, cut links, slow links, lost msgs, one way links, slow disks & frozen processes at random moments, on top of each other
+                    {faults
+                        ? 'random chaos: crashes, cut links, slow links, lost msgs, one way links, slow disks & frozen processes at random moments, on top of each other'
+                        : 'quiet run: no faults, so it shows how often the cluster holds elections and how fast writes are when nothing breaks'}
                 </p>
 
                 <div className="fields">
-                    <div className="field">time of faults
+                    <label className="field">faults
+                        <select value={faults ? 'chaos' : 'none'} onChange={event => setFaults(event.target.value === 'chaos')}>
+                            <option value="chaos">random chaos</option>
+                            <option value="none">none (quiet run)</option>
+                        </select>
+                    </label>
+                    <div className="field">{faults ? 'time of faults' : 'length of run'}
                         <div className="duration">
                             <label><input type="number" min="0" value={minutes} onChange={event => setMinutes(event.target.value)} /> min</label>
                             <label><input type="number" min="0" value={seconds} onChange={event => setSeconds(event.target.value)} /> sec</label>
@@ -100,6 +116,15 @@ function Run({ connected, sendMsg, status }: RunProps) {
                     </label>
                     <label className="field">call this variant
                         <input type="text" placeholder={variant} value={label} onChange={event => setLabel(event.target.value)} />
+                    </label>
+                </div>
+
+                <div className="fields">
+                    <label className="field">clients
+                        <input type="number" min="1" value={clients} onChange={event => setClients(event.target.value)} />
+                    </label>
+                    <label className="field">think time (ms)
+                        <input type="number" min="0" value={thinkMs} onChange={event => setThinkMs(event.target.value)} />
                     </label>
                 </div>
 

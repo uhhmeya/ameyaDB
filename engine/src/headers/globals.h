@@ -100,6 +100,7 @@ bool Psend(int peer, const string& buf);
 void get_log_idx_and_last_log_term(xnt &index, xnt &term);
 xnt append_entry(const string& k, const string& v, xnt term);
 void append_entries(const vector<entry>& suffix);
+xnt sync_wal();
 void apply_entries(xnt commit_idx);
 bool log_ok(xnt last_log_idx_in_old_batch, xnt last_log_term_in_old_batch);
 bool get_suffix(xnt &last_log_idx_in_old_batch, xnt &last_log_term_in_old_batch, vector<entry> &suffix);
