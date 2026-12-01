@@ -229,7 +229,7 @@ export function useRelay() {
         recording.raw = saved.raw ?? null
         if (saved.summary) recording.faults = saved.summary.faults
         recordingRef.current = recording
-        redraw()
+        setRedraws(count => count + 1)
     }
 
     return {

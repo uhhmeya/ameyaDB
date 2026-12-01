@@ -1,11 +1,9 @@
-import { Link } from 'react-router-dom'
-import type { ClusterStatus, Frame, Recording, Summary } from '../hooks/useRelay.tsx'
+import { Navigate } from 'react-router-dom'
+import type { ClusterStatus, Recording, Summary } from '../hooks/useRelay.tsx'
 import Header from '../header.tsx'
 import Latency from '../charts/latency.tsx'
 import { CausesTable, ElectionsTable, FailedWrites, GroupLegend, LatencyBars, WorstOutages } from '../charts/story.tsx'
-import { NODE_COLORS, fmtMs, fmtMsShort, fmtNum, fmtPct, fmtTime } from '../charts/scale.ts'
-
-const ROLE_NAMES = ['follower', 'candidate', 'leader', 'asking for pre-votes']
+import { fmtMs, fmtMsShort, fmtNum, fmtPct, fmtTime } from '../charts/scale.ts'
 
 type DebugProps = {
     recording: Recording
@@ -38,47 +36,10 @@ function statsOf(summary: Summary): Stat[] {
     if (failover?.outages) stats.push({ value: fmtMs(failover.back_ms), says: 'to ack again after losing a leader',
                                         more: `noticed in ${fmtMs(failover.noticed_ms)}, new leader in ${fmtMs(failover.elected_ms)}, median of ${failover.outages}` })
     if (metrics.clients) stats.push({ value: fmtNum(metrics.clients), says: 'clients writing nonstop', more: 'doubled until writes/s stopped growing' })
+    const applied = summary.nodes.map(node => node?.applied ?? 0)
+    if (summary.verdict === 'AGREE') stats.push({ value: Math.min(...applied).toLocaleString(), says: 'writes processed, the same on all 5 nodes',
+                                                  more: 'applied log entries, incl. each leader\'s no-op' })
     return stats
-}
-
-function Nodes({ frame, summary }: { frame: Frame, summary: Summary | null }) {
-    const mostCaughtUp = Math.max(0, ...frame.nodes.filter(node => node.up).map(node => node.commit ?? 0))
-
-    return (
-        <div className="table-scroll">
-            <table className="grid-table">
-                <thead>
-                    <tr>
-                        <th></th><th>doing</th><th>term</th><th>committed</th><th>behind</th>
-                        {summary && <><th>applied</th><th>log ends at</th><th>keys</th><th>apply hash</th></>}
-                    </tr>
-                </thead>
-                <tbody>
-                    {frame.nodes.map((node, i) => {
-                        const held = summary?.nodes[i]
-                        return (
-                            <tr key={i}>
-                                <td><span className="line-key" style={{ background: NODE_COLORS[i] }} />node {i}</td>
-                                {node.up ? (
-                                    <>
-                                        <td>{node.up === 2 ? 'gone quiet' : ROLE_NAMES[node.role ?? 0]}</td>
-                                        <td>{fmtNum(node.term)}</td>
-                                        <td>{(node.commit ?? 0).toLocaleString()}</td>
-                                        <td>{fmtNum(mostCaughtUp - (node.commit ?? 0))}</td>
-                                    </>
-                                ) : (
-                                    <td colSpan={4} className="quiet">down</td>
-                                )}
-                                {summary && (held
-                                    ? <><td>{held.applied.toLocaleString()}</td><td>{held.log_idx.toLocaleString()}</td><td>{held.keys.toLocaleString()}</td><td>{held.hash}</td></>
-                                    : <td colSpan={4} className="quiet">no reply</td>)}
-                            </tr>
-                        )
-                    })}
-                </tbody>
-            </table>
-        </div>
-    )
 }
 
 function Debug({ recording, status, sendMsg }: DebugProps) {
@@ -86,6 +47,7 @@ function Debug({ recording, status, sendMsg }: DebugProps) {
     const explain = summary?.explain
     const writes = explain?.writes ?? null
     const latest = frames.length ? frames[frames.length - 1] : null
+    if (!header && !status.busy) return <Navigate to="/run" replace />
 
     function downloadRun() {
         const blob = new Blob([JSON.stringify({ run: header, frames, summary, raw: recording.raw })], { type: 'application/json' })
@@ -98,7 +60,7 @@ function Debug({ recording, status, sendMsg }: DebugProps) {
 
     return (
         <div className="screen">
-            <Header stuck>
+            <Header page="live">
                 {status.busy && <button className="ghost-button" onClick={() => sendMsg({ to: "relay", msg: "stop" })}>stop the test</button>}
                 {frames.length > 0 && <button className="ghost-button" onClick={downloadRun}>download this run</button>}
                 {header && header.label !== 'baseline' && <span className="chip">{header.label}</span>}
@@ -108,11 +70,7 @@ function Debug({ recording, status, sendMsg }: DebugProps) {
             </Header>
 
             <main className="board">
-                {!header && (
-                    <p className="empty">
-                        Start a test from the <Link to="/run">run page</Link>, or open a run you downloaded earlier from the <Link to="/">first page</Link>.
-                    </p>
-                )}
+                {!header && <p className="note">starting test.py…</p>}
 
                 {summary && (
                     <div className="stats">
@@ -174,33 +132,25 @@ function Debug({ recording, status, sendMsg }: DebugProps) {
                     </section>
                 )}
 
-                {summary && (
-                    <div className="columns even">
-                        {explain && (
-                            <section className="panel">
-                                <h2>elections</h2>
-                                <ElectionsTable explain={explain} />
-                            </section>
-                        )}
-                        <section className="panel">
-                            <h2>checks</h2>
-                            <ul className="checks">
-                                {summary.checks.map(check => (
-                                    <li key={check.name} className={check.ok === true ? 'good' : check.ok === false ? 'critical' : 'serious'}>
-                                        <span className="check-mark">{check.ok === true ? '✓' : check.ok === false ? '✕' : '?'}</span>
-                                        <span><b>{check.name}</b> {check.detail}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                            {summary.unsafe && <p className="note">What the nodes held is kept on their disks under output/archive.</p>}
-                        </section>
-                    </div>
+                {explain && (
+                    <section className="panel">
+                        <h2>elections</h2>
+                        <ElectionsTable explain={explain} />
+                    </section>
                 )}
 
-                {latest && (
+                {summary && !summary.passed && (
                     <section className="panel">
-                        <h2>nodes <small>{summary ? 'at the end' : 'now'}</small></h2>
-                        <Nodes frame={latest} summary={summary} />
+                        <h2>failed checks</h2>
+                        <ul className="checks">
+                            {summary.checks.filter(check => check.ok !== true).map(check => (
+                                <li key={check.name} className={check.ok === false ? 'critical' : 'serious'}>
+                                    <span className="check-mark">{check.ok === false ? '✕' : '?'}</span>
+                                    <span><b>{check.name}</b> {check.detail}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        {summary.unsafe && <p className="note">What the nodes held is kept on their disks under output/archive.</p>}
                     </section>
                 )}
             </main>
