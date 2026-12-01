@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import type { ClusterStatus } from '../hooks/useRelay.tsx'
 import { NUM_NODES } from '../hooks/useRelay.tsx'
 import Header from '../header.tsx'
@@ -24,8 +24,6 @@ function Run({ connected, sendMsg, status }: RunProps) {
     const [seed, setSeed] = useState('')
     const [runs, setRuns] = useState('1')
     const [faults, setFaults] = useState(true)
-    const [clients, setClients] = useState('10')
-    const [thinkMs, setThinkMs] = useState('5')
 
     useEffect(() => {
         if (!connected) navigate('/')
@@ -38,31 +36,24 @@ function Run({ connected, sendMsg, status }: RunProps) {
         const [name, value] = pair.split('=')
         if (name && value && !Number.isNaN(Number(value))) flags[name] = Number(value)
     }
-    const load = { clients: Math.max(1, Number(clients) || 10), think_ms: Math.max(0, Number(thinkMs) || 0) }
     const variant = [
         ...(faults ? [] : ['quiet']),
         ...Object.keys(flags).sort().map(name => flags[name] === 1 ? name : `${name}=${flags[name]}`),
-        ...(load.clients !== 10 || load.think_ms !== 5 ? [`${load.clients}x${load.think_ms}ms`] : []),
     ].join('+') || 'baseline'
 
     function runTest() {
         const total = (Number(minutes) || 0) * 60 + (Number(seconds) || 0)
         sendMsg({
             to: "relay", msg: "run",
-            config: { seconds: total || 300, seed: seed.trim() === '' ? null : Number(seed), runs: Math.max(1, Number(runs) || 1), hard, flags, label, faults, ...load },
+            config: { seconds: total || 300, seed: seed.trim() === '' ? null : Number(seed), runs: Math.max(1, Number(runs) || 1), hard, flags, label, faults },
         })
-        navigate('/debug')
+        navigate('/debug', { replace: true })
     }
 
+    if (status.busy) return <Navigate to="/debug" replace />
+
     let content
-    if (status.busy) {
-        content = (
-            <>
-                <p className="hint">a test is running</p>
-                <Link className="run-button" to="/debug">watch it</Link>
-            </>
-        )
-    } else if (ready) {
+    if (ready) {
         content = (
             <div className="run-form">
                 <p className="run-about">
@@ -116,15 +107,6 @@ function Run({ connected, sendMsg, status }: RunProps) {
                     </label>
                     <label className="field">call this variant
                         <input type="text" placeholder={variant} value={label} onChange={event => setLabel(event.target.value)} />
-                    </label>
-                </div>
-
-                <div className="fields">
-                    <label className="field">clients
-                        <input type="number" min="1" value={clients} onChange={event => setClients(event.target.value)} />
-                    </label>
-                    <label className="field">think time (ms)
-                        <input type="number" min="0" value={thinkMs} onChange={event => setThinkMs(event.target.value)} />
                     </label>
                 </div>
 

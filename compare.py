@@ -28,6 +28,7 @@ ROWS = [
     ("oos_reconnecting", "  reconnecting", True),
     ("oos_unknown", "  unknown", True),
     ("writes_per_sec", "writes per second", False),
+    ("ack_rate", "ACK rate", False),
     ("p50", "p50 latency (ms)", True),
     ("p99", "p99 latency (ms)", True),
     ("elections", "elections started", True, True),

@@ -593,6 +593,15 @@ def test_scout_failures_are_not_counted_as_failed_writes():
     log = write_log_with([(1, "s1k1", 4, "idk", 6.0, 6.001, 2, (2, 6.0005, 0.01, 0, 0, 0.02, 0))])
     assert failed_reasons(log, run) == {}
 
+def test_ack_rate_counts_each_answer_to_client_writes_sent_in_the_window():
+    log = write_log_with([(0, "c1k1", 1, "ok", 2.0, 2.004, 0, None), (0, "c1k2", 2, "ok", 3.0, 3.01, 0, None),
+                          (0, "c1k3", 3, "idk", 4.0, 4.001, 1, None), (0, "c1k4", 4, "redirect", 5.0, 5.001, 2, None),
+                          (0, "c1k5", 5, "timeout", 6.0, 7.0, 3, None), (1, "s1k1", 6, "ok", 2.5, 2.501, 0, None),
+                          (0, "c1k6", 7, "ok", 0.5, 0.502, 0, None), (0, "c1k7", 8, "ok", 9.5, 9.502, 0, None)])
+    sent, lat = checks.client_writes(log, 1.0, 9.0)
+    assert sent == {"ok": 2, "redirect": 1, "idk": 1, "timeout": 1}
+    assert len(lat) == 2 and near(lat[0], 4.0, 1e-6) and near(lat[1], 10.0, 1e-6)
+
 def latency_log(slow_commit_ms=40.0, n=200, began=2.0):
     rows = []
     for i in range(n):

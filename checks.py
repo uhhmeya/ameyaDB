@@ -30,9 +30,8 @@ events = []
 new_events = []
 counts = {"snap_sent": 0, "snap_installed": 0, "notes_lost": 0}
 
-acks = []
+acks = array("d")
 ack_nodes = array("b")
-writes = []
 acked = {}
 maybe = {}
 tick = {"ok": 0, "redirect": 0, "idk": 0, "timeout": 0, "served": 0, "lat": []}
@@ -92,7 +91,7 @@ def begin_run():
     t0 = time.time()
     for record in (stats, role_of, acked, maybe):
         record.clear()
-    for record in (wins, votes, terms, marks, elections, prevotes, crowned, events, new_events, acks, writes):
+    for record in (wins, votes, terms, marks, elections, prevotes, crowned, events, new_events, acks):
         del record[:]
     del ack_nodes[:]
     for name in RAW_LISTS: raw[name] = []
@@ -268,10 +267,9 @@ def wrote(key, seq, outcome, began, ended, node):
         ms = (ended - began) * 1000
         acks.append(ended - t0)
         ack_nodes.append(node)
-        writes.append((ended - t0, ms))
         tick["lat"].append(ms)
         tick["served"] += 1
-        acked.setdefault(key, []).append(seq)
+        acked.setdefault(key, array("q")).append(seq)
 
     elif outcome != "redirect":
         maybe.setdefault(key, set()).add(seq)
@@ -282,9 +280,18 @@ def probed(key, seq, outcome, began, ended, node):
         acks.append(ended - t0)
         ack_nodes.append(node)
         tick["served"] += 1
-        acked.setdefault(key, []).append(seq)
+        acked.setdefault(key, array("q")).append(seq)
     elif outcome != "redirect":
         maybe.setdefault(key, set()).add(seq)
+
+def client_writes(log, start, end):
+    """client writes sent between start and end: how many got each answer, and the ms of the acked ones, sorted"""
+    sent, lat = [0] * len(OUTCOMES), []
+    for kind, outcome, began, ended in zip(log.kind, log.outcome, log.began, log.ended):
+        if kind != 0 or not start <= began <= end: continue
+        sent[outcome] += 1
+        if outcome == 0: lat.append((ended - began) * 1000)
+    return {name: sent[code] for name, code in OUTCOMES.items()}, sorted(lat)
 
 
 def find_outages(ack_times, start, end, min_gap):

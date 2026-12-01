@@ -621,27 +621,33 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos):
         during = cause_at(segments, starts, log.began[i])
         row["during"][during] = row["during"].get(during, 0) + 1
 
-    acked = []
-    for i in range(len(log)):
-        if log.kind[i] != 0 or log.outcome[i] != 0 or log.server_end[i] != 0 or not w0 <= log.ended[i] <= w1: continue
-        total = (log.ended[i] - log.began[i]) * 1000
-        server = log.lock_ms[i] + log.disk_ms[i] + log.commit_ms[i] + log.reply_ms[i]
-        acked.append((total, i, (log.lock_ms[i], log.disk_ms[i], log.commit_ms[i], log.reply_ms[i], max(0.0, total - server))))
-    acked.sort()
+    def total_ms(i):
+        return (log.ended[i] - log.began[i]) * 1000
+
+    def phases_of(i):
+        lock, disk, commit, reply = log.lock_ms[i], log.disk_ms[i], log.commit_ms[i], log.reply_ms[i]
+        return lock, disk, commit, reply, max(0.0, total_ms(i) - (lock + disk + commit + reply))
+
+    # row numbers of acked client writes, fastest first. a tuple per write would need ~300 MB per million writes
+    acked = sorted((i for i in range(len(log)) if log.kind[i] == 0 and log.outcome[i] == 0 and log.server_end[i] == 0
+                    and w0 <= log.ended[i] <= w1), key=total_ms)
 
     def band(name, lo_q, hi_q):
         if not acked: return None
         lo = int(lo_q * (len(acked) - 1))
         hi = max(lo + 1, int(round(hi_q * (len(acked) - 1))) + 1)
         rows = acked[lo:hi]
-        return {"name": name, "n": len(rows), "lo_ms": round(rows[0][0], 3), "hi_ms": round(rows[-1][0], 3),
-                "total_ms": round(sum(row[0] for row in rows) / len(rows), 3),
-                "phases": {phase: round(sum(row[2][k] for row in rows) / len(rows), 3) for k, phase in enumerate(PHASES)}}
+        sums = [0.0] * len(PHASES)
+        for i in rows:
+            for k, value in enumerate(phases_of(i)): sums[k] += value
+        return {"name": name, "n": len(rows), "lo_ms": round(total_ms(rows[0]), 3), "hi_ms": round(total_ms(rows[-1]), 3),
+                "total_ms": round(sum(total_ms(i) for i in rows) / len(rows), 3),
+                "phases": {phase: round(sums[k] / len(rows), 3) for k, phase in enumerate(PHASES)}}
     bands = [band("p50", 0.45, 0.55), band("p90", 0.89, 0.91), band("p99", 0.985, 0.995), band("p99.9", 0.998, 0.9995), band("max", 1.0, 1.0)]
 
     def tags_of(rows):
         counts = {}
-        for total, i, phases in rows:
+        for i in rows:
             for tag in situation(model, log.node[i], log.server_t[i] or log.began[i], log.sent_now[i]):
                 counts[tag] = counts.get(tag, 0) + 1
         return counts
@@ -654,8 +660,9 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos):
         part = {"n": 0, "threshold_ms": None, "dominant": {}, "during": []}
         if not acked: return part
         slow = acked[-max(1, -(-len(acked) // per)):]
-        part["n"], part["threshold_ms"] = len(slow), round(slow[0][0], 3)
-        for total, i, phases in slow:
+        part["n"], part["threshold_ms"] = len(slow), round(total_ms(slow[0]), 3)
+        for i in slow:
+            phases = phases_of(i)
             phase = PHASES[max(range(len(PHASES)), key=lambda k: phases[k])]
             part["dominant"][phase] = part["dominant"].get(phase, 0) + 1
         in_slow = tags_of(slow)

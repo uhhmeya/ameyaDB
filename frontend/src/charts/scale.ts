@@ -2,15 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 
 export const NODE_COLORS = ['var(--n0)', 'var(--n1)', 'var(--n2)', 'var(--n3)', 'var(--n4)']
 
-export function niceCeil(value: number): number {
-    if (value <= 0) return 1
-    const power = Math.pow(10, Math.floor(Math.log10(value)))
-    for (const step of [1, 2, 5, 10]) {
-        if (step * power >= value) return step * power
-    }
-    return 10 * power
-}
-
 export function nearestFrame(frames: { t: number }[], t: number): number {
     let best = 0
     for (let i = 1; i < frames.length; i++) {
@@ -43,6 +34,10 @@ export function fmtNum(value: number | null | undefined, digits = 0): string {
 export function fmtMs(ms: number | null | undefined): string {
     if (ms === null || ms === undefined) return 'never'
     return ms >= 10000 ? (ms / 1000).toFixed(0) + 's' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms'
+}
+
+export function fmtMsShort(ms: number): string {
+    return ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms >= 100 ? Math.round(ms) + 'ms' : ms >= 10 ? ms.toFixed(1) + 'ms' : ms.toFixed(2) + 'ms'
 }
 
 export function fmtPct(share: number | null | undefined): string {

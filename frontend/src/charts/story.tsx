@@ -1,5 +1,5 @@
-import type { Explain, Fault, OutageRow, SlowPart, WriteStory } from '../hooks/useRelay.tsx'
-import { fmtNum, fmtPct, fmtTime } from './scale.ts'
+import type { Explain, Fault, SlowPart, WriteStory } from '../hooks/useRelay.tsx'
+import { fmtMsShort, fmtNum, fmtPct, fmtTime } from './scale.ts'
 
 export const GROUPS: { key: string, label: string }[] = [
     { key: 'raft', label: "Raft's own doing" },
@@ -13,7 +13,7 @@ const PHASES: { key: string, label: string }[] = [
     { key: 'disk', label: 'writing the leader\'s log' },
     { key: 'replication', label: 'waiting for a majority to store it' },
     { key: 'reply', label: 'sending the reply' },
-    { key: 'outside', label: "outside the leader's clock" },
+    { key: 'outside', label: 'outside the leader: network, client' },
 ]
 
 const BAND_NAMES: Record<string, string> = {
@@ -22,10 +22,6 @@ const BAND_NAMES: Record<string, string> = {
 
 function fmtSecs(seconds: number): string {
     return seconds >= 10 ? seconds.toFixed(1) + 's' : seconds >= 0.1 ? seconds.toFixed(2) + 's' : Math.round(seconds * 1000) + 'ms'
-}
-
-function fmtMsShort(ms: number): string {
-    return ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms >= 100 ? Math.round(ms) + 'ms' : ms >= 10 ? ms.toFixed(1) + 'ms' : ms.toFixed(2) + 'ms'
 }
 
 export function causeInfo(explain: Explain | undefined, key: string) {
@@ -49,23 +45,22 @@ export function CausesTable({ explain }: { explain: Explain }) {
         <div className="table-scroll">
             <table className="grid-table wide story">
                 <thead>
-                    <tr><th>cause</th><th className="num">time</th><th className="bar-col" aria-hidden="true"></th><th className="num">share</th><th className="num">outages</th><th className="num">longest</th><th>what it points to</th></tr>
+                    <tr><th>cause</th><th className="num">time</th><th className="bar-col" aria-hidden="true"></th><th className="num">share</th><th className="num">outages</th><th className="num">longest</th></tr>
                 </thead>
                 <tbody>
                     {rows.map(row => (
                         <tr key={row.key}>
-                            <td><span className={`swatch span ${row.group}`} /> {row.label}</td>
+                            <td title={row.fix}><span className={`swatch span ${row.group}`} /> {row.label}</td>
                             <td className="num">{fmtSecs(row.seconds)}</td>
                             <td className="bar-col"><span className="bar-track"><span className={`bar-fill span ${row.group}`} style={{ width: `${(row.seconds / most) * 100}%` }} /></span></td>
                             <td className="num">{fmtPct(row.seconds / explain.oos)}</td>
                             <td className="num">{fmtNum(row.outages)}</td>
                             <td className="num">{fmtSecs(row.longest)}</td>
-                            <td className="quiet wrap">{row.fix}</td>
                         </tr>
                     ))}
                 </tbody>
                 <tfoot>
-                    <tr><td>all of it</td><td className="num">{fmtSecs(explain.oos)}</td><td></td><td className="num">100%</td><td className="num">{fmtNum(explain.outages.length)}</td><td></td><td></td></tr>
+                    <tr><td>all of it</td><td className="num">{fmtSecs(explain.oos)}</td><td></td><td className="num">100%</td><td className="num">{fmtNum(explain.outages.length)}</td><td></td></tr>
                 </tfoot>
             </table>
         </div>
@@ -77,31 +72,30 @@ export function ElectionsTable({ explain }: { explain: Explain }) {
     const most = Math.max(1, ...explain.elections.classes.map(row => row.count))
     const refused = Object.entries(explain.votes).filter(([reason]) => reason !== 'ok').sort((a, b) => b[1] - a[1])
     const granted = explain.votes.ok ?? 0
-    const REASONS: Record<string, string> = { log_behind: "the candidate's log was behind", old_term: "the candidate's term was old", voted_other: 'the voter had already voted for someone else' }
+    const REASONS: Record<string, string> = { log_behind: "candidate's log behind", old_term: "candidate's term old", voted_other: 'already voted for another' }
 
     return (
         <>
             <div className="table-scroll">
                 <table className="grid-table wide story">
-                    <thead><tr><th>kind</th><th className="num">started</th><th className="bar-col" aria-hidden="true"></th><th className="num">won</th><th>rule</th></tr></thead>
+                    <thead><tr><th>kind</th><th className="num">started</th><th className="bar-col" aria-hidden="true"></th><th className="num">won</th></tr></thead>
                     <tbody>
                         {explain.elections.classes.map(row => (
                             <tr key={row.key}>
-                                <td>{row.label}</td>
+                                <td title={row.about}>{row.label}</td>
                                 <td className="num">{fmtNum(row.count)}</td>
                                 <td className="bar-col"><span className="bar-track"><span className={`bar-fill ${row.key === 'removed_leader' ? 'span raft' : 'plain'}`} style={{ width: `${(row.count / most) * 100}%` }} /></span></td>
                                 <td className="num">{fmtNum(row.won)}</td>
-                                <td className="quiet wrap">{row.about}</td>
                             </tr>
                         ))}
                     </tbody>
-                    <tfoot><tr><td>all of them</td><td className="num">{fmtNum(total)}</td><td></td><td className="num">{fmtNum(explain.elections.classes.reduce((sum, row) => sum + row.won, 0))}</td><td></td></tr></tfoot>
+                    <tfoot><tr><td>all of them</td><td className="num">{fmtNum(total)}</td><td></td><td className="num">{fmtNum(explain.elections.classes.reduce((sum, row) => sum + row.won, 0))}</td></tr></tfoot>
                 </table>
             </div>
             {(granted > 0 || refused.length > 0) && (
-                <p className="story-note">
-                    {fmtNum(granted)} votes granted.{' '}
-                    {refused.length > 0 && <>Refused: {refused.map(([reason, count], i) => <span key={reason}>{i > 0 && ', '}{fmtNum(count)} because {REASONS[reason] ?? reason}</span>)}.</>}
+                <p className="legend votes">
+                    <span><b>{fmtNum(granted)}</b> votes granted</span>
+                    {refused.map(([reason, count]) => <span key={reason}><b>{fmtNum(count)}</b> refused, {REASONS[reason] ?? reason}</span>)}
                 </p>
             )}
         </>
@@ -118,45 +112,30 @@ export function FailedWrites({ writes, explain }: { writes: WriteStory, explain:
     const rows = writes.failed.rows
     if (rows.length === 0) return <p className="quiet">every client write was acked</p>
     const most = Math.max(1, ...rows.map(row => row.count))
-    const byOutcome: Record<string, number> = {}
-    for (const row of rows) byOutcome[row.outcome] = (byOutcome[row.outcome] ?? 0) + row.count
-    const OUTCOMES: Record<string, string> = { idk: 'answered "I don\'t know"', redirect: 'redirected', timeout: 'got no answer in 1 s' }
+    const OUTCOMES: Record<string, string> = { idk: '"I don\'t know"', redirect: 'redirected', timeout: 'no answer in 1s' }
 
     return (
-        <>
-            <p className="story-note">
-                {fmtNum(writes.failed.total)} client writes were not acked:{' '}
-                {Object.entries(byOutcome).sort((a, b) => b[1] - a[1]).map(([outcome, count], i) => <span key={outcome}>{i > 0 && ', '}{fmtNum(count)} {OUTCOMES[outcome] ?? outcome}</span>)}.
-                {' '}Redirects are normal: the client asked a follower and got pointed at the leader.
-            </p>
-            <div className="table-scroll">
-                <table className="grid-table wide story">
-                    <thead><tr><th>what the client saw</th><th>why, from the node's own record</th><th className="num">writes</th><th className="bar-col" aria-hidden="true"></th><th>mostly while</th></tr></thead>
-                    <tbody>
-                        {rows.map(row => (
-                            <tr key={row.outcome + row.reason}>
-                                <td>{row.outcome}</td>
-                                <td className="wrap">{row.reason}</td>
-                                <td className="num">{fmtNum(row.count)}</td>
-                                <td className="bar-col"><span className="bar-track"><span className="bar-fill plain" style={{ width: `${(row.count / most) * 100}%` }} /></span></td>
-                                <td className="quiet wrap">{topDuring(row.during, explain)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </>
+        <div className="table-scroll">
+            <table className="grid-table wide story">
+                <thead><tr><th>what the client got</th><th>why, from the node's own record</th><th className="num">writes</th><th className="bar-col" aria-hidden="true"></th><th>mostly while</th></tr></thead>
+                <tbody>
+                    {rows.map(row => (
+                        <tr key={row.outcome + row.reason}>
+                            <td>{OUTCOMES[row.outcome] ?? row.outcome}</td>
+                            <td className="wrap">{row.reason}</td>
+                            <td className="num">{fmtNum(row.count)}</td>
+                            <td className="bar-col"><span className="bar-track"><span className="bar-fill plain" style={{ width: `${(row.count / most) * 100}%` }} /></span></td>
+                            <td className="quiet wrap">{topDuring(row.during, explain)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
     )
 }
 
 function plural(count: number, word: string): string {
     return `${fmtNum(count)} ${word}${count === 1 ? '' : 's'}`
-}
-
-function mostlyPhase(part: SlowPart): string {
-    const phaseLabel = (key: string) => PHASES.find(phase => phase.key === key)?.label ?? key
-    const dominant = Object.entries(part.dominant).sort((a, b) => b[1] - a[1])
-    return dominant.map(([key, count]) => `${phaseLabel(key)} in ${fmtPct(count / part.n)}`).join(', ')
 }
 
 export function LatencyBars({ writes }: { writes: WriteStory }) {
@@ -167,6 +146,7 @@ export function LatencyBars({ writes }: { writes: WriteStory }) {
     const tags = Array.from(new Set([...(tenth?.during ?? []), ...slowest.during].map(row => row.tag)))
     const share = (part: SlowPart | undefined, tag: string, key: 'slow' | 'all') => part?.during.find(row => row.tag === tag)?.[key] ?? 0
     tags.sort((a, b) => (share(tenth, b, 'slow') - share(tenth, a, 'slow')) || (share(slowest, b, 'slow') - share(slowest, a, 'slow')))
+    const over = (part: SlowPart) => part.threshold_ms === null ? '' : ` (${fmtMsShort(part.threshold_ms)}+)`
 
     return (
         <>
@@ -199,14 +179,10 @@ export function LatencyBars({ writes }: { writes: WriteStory }) {
             </div>
             {slowest.n > 0 && (
                 <>
-                    <p className="story-note">
-                        Biggest part of each write in the slowest 1% ({plural(slowest.n, 'write')}, {fmtMsShort(slowest.threshold_ms ?? 0)} or more): {mostlyPhase(slowest)}.
-                        {tenth && tenth.n > 0 && <> In the slowest 0.1% ({plural(tenth.n, 'write')}, {fmtMsShort(tenth.threshold_ms ?? 0)} or more): {mostlyPhase(tenth)}.</>}
-                        {' '}Below is what was going on while they ran, next to how often it was going on for all writes. A share much higher than "all writes" points at a cause.
-                    </p>
+                    <h3 className="sub">what was going on during the slowest writes</h3>
                     <div className="table-scroll">
                         <table className="grid-table wide story">
-                            <thead><tr><th>going on at the time</th><th className="num">{tenth ? 'slowest 0.1%' : 'slowest 1%'}</th><th className="bar-col" aria-hidden="true"></th>{tenth && <th className="num">slowest 1%</th>}<th className="num">all writes</th></tr></thead>
+                            <thead><tr><th>going on at the time</th><th className="num">slowest {tenth ? '0.1%' : '1%'}{over(tenth ?? slowest)}</th><th className="bar-col" aria-hidden="true"></th>{tenth && <th className="num">slowest 1%{over(slowest)}</th>}<th className="num">all writes</th></tr></thead>
                             <tbody>
                                 {tags.map(tag => (
                                     <tr key={tag}>
@@ -220,56 +196,20 @@ export function LatencyBars({ writes }: { writes: WriteStory }) {
                             </tbody>
                         </table>
                     </div>
-                    <p className="story-note quiet">"{phaseLabel('outside')}" is the client's total minus the leader's own timing: the network both ways, the test's own python, and any time the request sat unread in a frozen or limping leader's socket.</p>
                 </>
             )}
         </>
     )
 }
 
-export function Throughput({ writes, explain }: { writes: WriteStory, explain: Explain }) {
-    const t = writes.throughput
-    if (!t.expected) return <p className="quiet">no healthy write rate was measured before the faults</p>
-    const parts = [
-        { key: 'acked', label: 'acked', value: t.acked },
-        { key: 'outage', label: 'lost while out of service', value: t.lost_in_outages },
-        { key: 'slow', label: 'lost while serving, but slower', value: t.lost_while_serving },
-    ]
-    const total = Math.max(t.expected, t.acked + t.lost_in_outages + t.lost_while_serving)
-    const byCause = Object.entries(t.by_cause).sort((a, b) => b[1] - a[1]).slice(0, 4)
-
-    return (
-        <>
-            <p className="story-note">
-                At the healthy rate of {fmtNum(t.healthy_per_sec)} writes/s, {fmtNum(t.seconds)}s should have acked about {fmtNum(t.expected)} client writes.
-            </p>
-            <span className="stackbar tall">
-                {parts.map(part => part.value > 0 && (
-                    <span key={part.key} className={`stack-seg tp-${part.key}`} style={{ width: `${(part.value / total) * 100}%` }} title={`${part.label}: ${fmtNum(part.value)}`}>
-                        {part.value / total > 0.12 && <span className="seg-label">{fmtPct(part.value / total)}</span>}
-                    </span>
-                ))}
-            </span>
-            <p className="legend spaced">
-                {parts.map(part => <span key={part.key}><span className={`swatch tp-${part.key}`} /> {part.label}: <b>{fmtNum(part.value)}</b></span>)}
-            </p>
-            {byCause.length > 0 && (
-                <p className="story-note">
-                    Biggest losses to outages: {byCause.map(([key, value], i) => <span key={key}>{i > 0 && ', '}{causeInfo(explain, key)?.label ?? key} ({fmtNum(value)})</span>)}.
-                </p>
-            )}
-        </>
-    )
-}
-
-export function WorstOutages({ explain, faults, onPick }: { explain: Explain, faults: Fault[], onPick: (outage: OutageRow) => void }) {
+export function WorstOutages({ explain, faults }: { explain: Explain, faults: Fault[] }) {
     const worst = explain.outages.slice().sort((a, b) => (b.t1 - b.t0) - (a.t1 - a.t0)).slice(0, 10)
     if (worst.length === 0) return <p className="quiet">no outages</p>
     const group = (key: string) => causeInfo(explain, key)?.group ?? 'other'
 
     return (
         <div className="table-scroll">
-            <table className="grid-table wide story clickable">
+            <table className="grid-table wide story">
                 <thead><tr><th>when</th><th className="num">how long</th><th>what broke it</th><th className="breakdown">time by cause</th><th>faults going on</th></tr></thead>
                 <tbody>
                     {worst.map(outage => {
@@ -277,8 +217,7 @@ export function WorstOutages({ explain, faults, onPick }: { explain: Explain, fa
                         const active = faults.filter(fault => fault && fault.t0 <= outage.t1 && (fault.t1 ?? Infinity) >= outage.t0)
                         const parts = Object.entries(outage.by).sort((a, b) => b[1] - a[1])
                         return (
-                            <tr key={outage.t0} onClick={() => onPick(outage)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') onPick(outage) }}
-                                title="show it on the timeline">
+                            <tr key={outage.t0}>
                                 <td>{fmtTime(outage.t0)}</td>
                                 <td className="num">{fmtSecs(length)}</td>
                                 <td className="wrap">{outage.opener}</td>

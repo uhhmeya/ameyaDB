@@ -34,6 +34,7 @@ export type Fault = {
 export type Frame = {
     t: number
     phase: string
+    clients?: number
     nodes: NodeNow[]
     ok: number
     redirect: number
