@@ -79,7 +79,7 @@ export type NodeAtEnd = {
 export type CauseRow = { key: string, label: string, group: string, fix: string, seconds: number, outages: number, longest: number }
 export type ClassRow = { key: string, label: string, about: string, count: number, won: number }
 export type OutageRow = { t0: number, t1: number, opener: string, by: Record<string, number> }
-export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number> }
+export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number>, turned_away?: boolean }
 export type Band = { name: string, n: number, lo_ms: number, hi_ms: number, total_ms: number, phases: Record<string, number> }
 export type Situation = { tag: string, slow: number, all: number }
 
@@ -97,7 +97,7 @@ export type Explain = {
     segments: [number, number, string, string][]
     outages: OutageRow[]
     elections: { classes: ClassRow[], list: [number, number, number, string, number, number][] }
-    failover: { outages: number, noticed_ms: number | null, elected_ms: number | null, back_ms: number | null }
+    failover: { outages: number, detect_ms?: number | null, delay_ms?: number | null, election_ms?: number | null, back_ms: number | null }
     votes: Record<string, number>
     writes: WriteStory | null
 }

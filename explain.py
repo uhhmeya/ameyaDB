@@ -27,7 +27,8 @@ CAUSES = [
     ("reconnecting", "reconnecting", "recovery", "engine: the links allowed a majority but the TCP connections were not open yet"),
     ("removed_leader", "working leader removed", "raft", "PreVote: a working leader stepped down to a term from an election that did not need to happen, counted while that leader could still have served"),
     ("cant_hear", "leader can't hear", "raft", "CheckQuorum: followers kept hearing the leader, the leader heard fewer than 2 of them"),
-    ("noticing", "noticing the leader is gone", "recovery", "election timeout: nobody that could win had started an election yet"),
+    ("noticing", "failure detection", "recovery", "election timeout: no node that followed the lost leader had timed out yet"),
+    ("election_delay", "election delay", "recovery", "a node noticed, but none that could win had started an election yet"),
     ("electing", "first election", "recovery", "the first election that could win was still running"),
     ("retrying", "extra election rounds", "recovery", "the first election ended without a winner (split vote, lost msgs, log rule)"),
     ("catching_up", "catching up", "recovery", "engine: the leader's followers were missing entries (snapshot or log)"),
@@ -343,10 +344,12 @@ def classify(model, elections, acks):
 class Decider:
     """the rules that give each moment of an outage one cause"""
 
-    def __init__(self, model, elections):
+    def __init__(self, model, elections, prevotes=()):
         self.model = model
         self.elections = [election for election in elections if election.winnable]
         self.starts = [election.t for election in self.elections]
+        self.tries = sorted([(election.t, election.node) for election in elections] + [(row[0], row[1]) for row in prevotes])
+        self.try_times = [t for t, node in self.tries]
         times = sorted(model.breaks)
         self.followed_times, self.followed = [], []
         for t in times:
@@ -354,12 +357,20 @@ class Decider:
             self.followed_times.append(t)
             self.followed.append(leader)
 
-    def lost_at(self, t):
-        """when the last followed leader before t stopped being followed"""
+    def lost(self, t):
+        """when the last followed leader before t stopped being followed, and who it was"""
         i = bisect.bisect_right(self.followed_times, t) - 1
-        if i < 0: return float("-inf")
+        if i < 0: return float("-inf"), None
         while i >= 0 and self.followed[i] is None: i -= 1
-        return self.followed_times[i + 1] if i + 1 < len(self.followed_times) else float("-inf")
+        if i < 0 or i + 1 >= len(self.followed_times): return float("-inf"), None
+        return self.followed_times[i + 1], self.followed[i]
+
+    def noticed(self, t, since, lost_leader):
+        """did a node still following the lost leader time out (a prevote or an election) between since and t"""
+        for when, node in self.tries[bisect.bisect_right(self.try_times, since):bisect.bisect_right(self.try_times, t)]:
+            term, role, leader = self.model.state[node].at(when - EPS)
+            if lost_leader is None or (role == FOLLOWER and leader == lost_leader): return True
+        return False
 
     def attempts(self, t, since):
         i = bisect.bisect_right(self.starts, t)
@@ -380,8 +391,9 @@ class Decider:
         model = self.model
         leader, followers = model.followed_leader(t)
         if leader is None:
-            attempts = self.attempts(t, self.lost_at(t))
-            if not attempts: return "noticing", ""
+            since, lost_leader = self.lost(t)
+            attempts = self.attempts(t, since)
+            if not attempts: return ("election_delay" if self.noticed(t, since, lost_leader) else "noticing"), ""
             winners = [election for election in attempts if election.won and election.end <= t]
             if winners: return ("electing" if winners[0] is attempts[0] else "retrying"), ""
             return ("electing" if attempts[0].running(t) else "retrying"), ""
@@ -487,9 +499,10 @@ def explain(raw, log=None, healthy_per_sec=0.0):
     removals = find_removals(model, by_node_term)
     classify(model, elections, acks)
     for election in elections: model.breaks.update(t for t in (election.t, election.end) if t != float("inf"))
+    model.breaks.update(row[0] for row in raw.get("prevotes", []))
 
     outages = find_outages(acks, window)
-    decider = Decider(model, elections)
+    decider = Decider(model, elections, raw.get("prevotes", []))
     segments, described = attribute(model, decider, outages, removals)
 
     by_cause = {key: 0.0 for key in CAUSE_KEYS}
@@ -542,18 +555,21 @@ def add_to(summary, raw, log):
 
 
 def failover(described):
-    def median(values):
+    """medians over the outages that lost a leader. failure detection: until a follower of the lost leader timed out.
+    election delay: until a node that could win started an election. election latency: until one won"""
+    def median_ms(values):
         values = sorted(values)
-        return values[len(values) // 2] if values else None
-    noticed, elected, back = [], [], []
+        return round(values[len(values) // 2] * 1000) if values else None
+    detect, delay, elect, back = [], [], [], []
     for outage in described:
         by = outage["by"]
-        if "noticing" not in by and "electing" not in by: continue
-        noticed.append(by.get("noticing", 0.0))
-        elected.append(by.get("noticing", 0.0) + by.get("electing", 0.0) + by.get("retrying", 0.0))
+        if not any(key in by for key in ("noticing", "election_delay", "electing", "retrying")): continue
+        detect.append(by.get("noticing", 0.0))
+        delay.append(by.get("election_delay", 0.0))
+        elect.append(by.get("electing", 0.0) + by.get("retrying", 0.0))
         back.append(outage["t1"] - outage["t0"])
-    return {"outages": len(back), "noticed_ms": median(noticed) and round(median(noticed) * 1000),
-            "elected_ms": median(elected) and round(median(elected) * 1000), "back_ms": median(back) and round(median(back) * 1000)}
+    return {"outages": len(back), "detect_ms": median_ms(detect), "delay_ms": median_ms(delay),
+            "election_ms": median_ms(elect), "back_ms": median_ms(back)}
 
 
 def refused_votes(raw, window):
@@ -616,7 +632,8 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos):
         if log.kind[i] != 0 or log.outcome[i] == 0 or not w0 <= log.began[i] <= w1: continue
         outcome = OUTCOME_NAMES[log.outcome[i]]
         reason = failure_reason(model, log.outcome[i], log.server_end[i], log.node[i], log.began[i])
-        row = failed.setdefault((outcome, reason), {"outcome": outcome, "reason": reason, "count": 0, "during": {}})
+        row = failed.setdefault((outcome, reason), {"outcome": outcome, "reason": reason, "count": 0, "during": {},
+                                                    "turned_away": checks.turned_away(log.outcome[i], log.server_end[i])})
         row["count"] += 1
         during = cause_at(segments, starts, log.began[i])
         row["during"][during] = row["during"].get(during, 0) + 1

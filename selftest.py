@@ -422,6 +422,22 @@ def test_explain_a_leader_crash_is_noticing_then_electing_then_the_first_write()
     assert near(sum(by.values()), result["oos"], 1e-9) and near(result["oos"], 0.26)
     assert [e[3] for e in result["elections"]["list"]] == ["necessary"]
 
+def test_explain_splits_a_lost_leader_into_detection_then_election_delay_then_the_election():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    run.applied(9.95, 4, "connect none")
+    run.applied(10.0, 0, "dead")
+    run.elect(10.1, 4, 6)
+    run.elect(10.3, 1, 6)
+    for node in (2, 3): run.follow(10.301, node, 6, -1, old_term=5, cause="vreq", sender=1)
+    run.win(10.35, 1, 6)
+    for node in (2, 3): run.follow(10.351, node, 6, 1)
+    run.acks(1, 10.36, 20.0)
+    result = run.result()
+    by = result["by_cause"]
+    assert near(by["noticing"], 0.1) and near(by["election_delay"], 0.2) and near(by["electing"], 0.05), by
+    assert result["failover"]["detect_ms"] == 100 and result["failover"]["delay_ms"] == 200 and result["failover"]["election_ms"] == 51
+
 def test_explain_a_follower_cut_from_the_leader_removes_a_working_leader():
     run = FakeRun()
     run.applied(10.0, 0, "link 1 0 0 100")
@@ -597,9 +613,10 @@ def test_ack_rate_counts_each_answer_to_client_writes_sent_in_the_window():
     log = write_log_with([(0, "c1k1", 1, "ok", 2.0, 2.004, 0, None), (0, "c1k2", 2, "ok", 3.0, 3.01, 0, None),
                           (0, "c1k3", 3, "idk", 4.0, 4.001, 1, None), (0, "c1k4", 4, "redirect", 5.0, 5.001, 2, None),
                           (0, "c1k5", 5, "timeout", 6.0, 7.0, 3, None), (1, "s1k1", 6, "ok", 2.5, 2.501, 0, None),
-                          (0, "c1k6", 7, "ok", 0.5, 0.502, 0, None), (0, "c1k7", 8, "ok", 9.5, 9.502, 0, None)])
+                          (0, "c1k6", 7, "ok", 0.5, 0.502, 0, None), (0, "c1k7", 8, "ok", 9.5, 9.502, 0, None),
+                          (0, "c1k8", 9, "idk", 4.5, 4.501, 1, (2, 4.5, 0, 0, 0, 0, 0))])
     sent, lat = checks.client_writes(log, 1.0, 9.0)
-    assert sent == {"ok": 2, "redirect": 1, "idk": 1, "timeout": 1}
+    assert sent == {"ok": 2, "redirect": 1, "idk": 2, "timeout": 1, "turned_away": 2}
     assert len(lat) == 2 and near(lat[0], 4.0, 1e-6) and near(lat[1], 10.0, 1e-6)
 
 def latency_log(slow_commit_ms=40.0, n=200, began=2.0):

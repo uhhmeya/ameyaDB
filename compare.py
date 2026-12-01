@@ -19,7 +19,8 @@ ROWS = [
     ("oos_no_majority", "  no majority possible", True),
     ("oos_removed_leader", "  working leader removed", True),
     ("oos_cant_hear", "  leader can't hear", True),
-    ("oos_noticing", "  noticing the leader is gone", True),
+    ("oos_noticing", "  failure detection", True),
+    ("oos_election_delay", "  election delay", True),
     ("oos_electing", "  first election", True),
     ("oos_retrying", "  extra election rounds", True),
     ("oos_catching_up", "  catching up", True),
@@ -34,6 +35,9 @@ ROWS = [
     ("elections", "elections started", True, True),
     ("elections_removed_leader", "  removed a working leader", True, True),
     ("elections_hopeless", "  hopeless", True, True),
+    ("detect_ms", "failure detection (ms)", True),
+    ("delay_ms", "election delay (ms)", True),
+    ("election_ms", "election latency (ms)", True),
     ("back_ms", "back after a lost leader (ms)", True),
 ]
 

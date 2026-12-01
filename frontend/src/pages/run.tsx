@@ -15,10 +15,8 @@ function Run({ connected, sendMsg, status }: RunProps) {
     const ready = status.bornDeadOrParticipating >= NUM_NODES
 
     const [minutes, setMinutes] = useState('5')
-    const [seconds, setSeconds] = useState('0')
     const [prevote, setPrevote] = useState(false)
     const [checkquorum, setCheckquorum] = useState(false)
-    const [runs, setRuns] = useState('1')
     const [starting, setStarting] = useState(false)
 
     useEffect(() => {
@@ -26,11 +24,10 @@ function Run({ connected, sendMsg, status }: RunProps) {
     }, [connected])
 
     function runTest() {
-        const total = (Number(minutes) || 0) * 60 + (Number(seconds) || 0)
         const flags: Record<string, number> = {}
         if (prevote) flags.prevote = 1
         if (checkquorum) flags.checkquorum = 1
-        sendMsg({ to: "relay", msg: "run", config: { seconds: total || 300, runs: Math.max(1, Number(runs) || 1), flags } })
+        sendMsg({ to: "relay", msg: "run", config: { seconds: (Number(minutes) || 5) * 60, flags } })
         setStarting(true)
     }
 
@@ -40,26 +37,15 @@ function Run({ connected, sendMsg, status }: RunProps) {
     if (ready) {
         content = (
             <div className="run-form">
-                <p className="run-about">
-                    random chaos: crashes, cut links, slow links, lost msgs, one way links, slow disks & frozen processes at random moments, on top of each other
-                </p>
+                <div className="field">time of faults
+                    <div className="duration">
+                        <label><input type="number" min="1" value={minutes} onChange={event => setMinutes(event.target.value)} /> min</label>
+                    </div>
+                </div>
 
-                <div className="fields">
-                    <div className="field">time of faults
-                        <div className="duration">
-                            <label><input type="number" min="0" value={minutes} onChange={event => setMinutes(event.target.value)} /> min</label>
-                            <label><input type="number" min="0" value={seconds} onChange={event => setSeconds(event.target.value)} /> sec</label>
-                        </div>
-                    </div>
-                    <label className="field">runs
-                        <input type="number" min="1" value={runs} onChange={event => setRuns(event.target.value)} />
-                    </label>
-                    <div className="field wide">switches
-                        <div className="switches">
-                            <label className="toggle"><input type="checkbox" checked={prevote} onChange={event => setPrevote(event.target.checked)} /> prevote</label>
-                            <label className="toggle"><input type="checkbox" checked={checkquorum} onChange={event => setCheckquorum(event.target.checked)} /> checkquorum</label>
-                        </div>
-                    </div>
+                <div className="switches big">
+                    <label className="toggle"><input type="checkbox" checked={prevote} onChange={event => setPrevote(event.target.checked)} /> prevote</label>
+                    <label className="toggle"><input type="checkbox" checked={checkquorum} onChange={event => setCheckquorum(event.target.checked)} /> checkquorum</label>
                 </div>
 
                 <button className="run-button" onClick={runTest} disabled={starting}>{starting ? 'starting…' : 'run test.py'}</button>

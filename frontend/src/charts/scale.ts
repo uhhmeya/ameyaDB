@@ -28,12 +28,16 @@ export function fmtNum(value: number | null | undefined, digits = 0): string {
     if (Math.abs(value) >= 1e9) return compact(value / 1e9, 'B')
     if (Math.abs(value) >= 1e6) return compact(value / 1e6, 'M')
     if (Math.abs(value) >= 1e4) return compact(value / 1e3, 'K')
-    return value.toLocaleString('en-US', { maximumFractionDigits: digits })
+    return value.toLocaleString('en-US', { maximumFractionDigits: digits, useGrouping: false })
 }
 
 export function fmtMs(ms: number | null | undefined): string {
     if (ms === null || ms === undefined) return 'never'
     return ms >= 10000 ? (ms / 1000).toFixed(0) + 's' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms'
+}
+
+export function fmtSecs(seconds: number): string {
+    return seconds >= 10 ? seconds.toFixed(1) + 's' : seconds >= 0.1 ? seconds.toFixed(2) + 's' : Math.round(seconds * 1000) + 'ms'
 }
 
 export function fmtMsShort(ms: number): string {

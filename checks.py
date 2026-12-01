@@ -284,14 +284,22 @@ def probed(key, seq, outcome, began, ended, node):
     elif outcome != "redirect":
         maybe.setdefault(key, set()).add(seq)
 
+def turned_away(outcome, server_end):
+    """the node answered without the write going into any log: a follower named the leader, or it knew no leader"""
+    return outcome == 1 or (outcome == 2 and server_end in (2, 5))
+
 def client_writes(log, start, end):
-    """client writes sent between start and end: how many got each answer, and the ms of the acked ones, sorted"""
-    sent, lat = [0] * len(OUTCOMES), []
-    for kind, outcome, began, ended in zip(log.kind, log.outcome, log.began, log.ended):
+    """client writes sent between start and end: how many got each answer, how many were turned away before any log
+    took them, and the ms of the acked ones, sorted"""
+    sent, lat, away = [0] * len(OUTCOMES), [], 0
+    for kind, outcome, server_end, began, ended in zip(log.kind, log.outcome, log.server_end, log.began, log.ended):
         if kind != 0 or not start <= began <= end: continue
         sent[outcome] += 1
+        if turned_away(outcome, server_end): away += 1
         if outcome == 0: lat.append((ended - began) * 1000)
-    return {name: sent[code] for name, code in OUTCOMES.items()}, sorted(lat)
+    counts = {name: sent[code] for name, code in OUTCOMES.items()}
+    counts["turned_away"] = away
+    return counts, sorted(lat)
 
 
 def find_outages(ack_times, start, end, min_gap):

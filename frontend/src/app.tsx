@@ -12,7 +12,7 @@ function App() {
             <Routes>
                 <Route path="/" element={<Landing connected={connected} openSavedRun={openSavedRun} />} />
                 <Route path="/run" element={<Run connected={connected} sendMsg={sendMsg} status={status} />} />
-                <Route path="/debug" element={<Debug recording={recording} status={status} sendMsg={sendMsg} />} />
+                <Route path="/debug" element={<Debug recording={recording} status={status} />} />
             </Routes>
         </BrowserRouter>
     )

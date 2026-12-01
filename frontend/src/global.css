@@ -269,23 +269,6 @@ a {
     animation: fade-up 0.5s ease both;
 }
 
-.run-about {
-    margin: -0.5rem 0 0;
-    min-height: 3em;
-    max-width: 44em;
-    color: rgba(255, 255, 255, 0.92);
-    font-size: clamp(1rem, 1.5vw, 1.2rem);
-    line-height: 1.5;
-}
-
-.fields {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: flex-end;
-    gap: 1rem;
-}
-
 .field {
     display: flex;
     flex-direction: column;
@@ -294,10 +277,6 @@ a {
     text-align: left;
     font-size: 0.9rem;
     color: var(--ink-2);
-}
-
-.field.wide {
-    width: auto;
 }
 
 .duration {
@@ -332,6 +311,21 @@ a {
 .switches {
     display: flex;
     gap: 0.5rem;
+}
+
+.switches.big {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.switches.big .toggle {
+    justify-content: center;
+    width: 17rem;
+    box-sizing: border-box;
+    font-size: 1.35rem;
+    padding: 0.85em 1em;
+    border-radius: 14px;
 }
 
 .toggle {
@@ -486,42 +480,32 @@ a {
 
 .stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: 0.6rem;
 }
 
 .stat {
     display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    padding: 0.75rem 1rem 0.8rem;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.6rem 0.9rem;
     background: var(--panel);
-    border-radius: 14px;
-}
-
-.stat b {
-    font-size: 1.75rem;
-    font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
+    border-radius: 12px;
+    font-family: var(--mono);
+    white-space: nowrap;
 }
 
 .stat span {
-    font-size: 0.85rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--ink-2);
 }
 
-.stat small {
-    font-size: 0.75rem;
-    line-height: 1.35;
-    color: var(--ink-3);
-}
-
-@media (max-width: 900px) {
-    .stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+.stat b {
+    font-size: 1.2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
 .legend {
@@ -590,11 +574,6 @@ a {
 .line-key.p50 { background: var(--ink); }
 .line-key.p99 { background: var(--accent); }
 .cursor { stroke: var(--ink); stroke-width: 1; opacity: 0.6; pointer-events: none; }
-
-.swatch.span.none { background: var(--stage-3); }
-.swatch.span.raft { background: var(--critical); }
-.swatch.span.recovery { background: var(--warning); }
-.swatch.span.other { background: var(--stage-1); }
 
 .readout {
     position: absolute;
@@ -743,29 +722,25 @@ a {
 }
 
 .bar-fill.plain { background: var(--ink-2); }
-.bar-fill.span.none,
-.stack-seg.span.none { background: var(--stage-3); }
-.bar-fill.span.raft,
-.stack-seg.span.raft { background: var(--critical); }
-.bar-fill.span.recovery,
-.stack-seg.span.recovery { background: var(--warning); }
-.bar-fill.span.other,
-.stack-seg.span.other { background: var(--stage-1); }
+.bar-fill.span.raft { background: var(--critical); }
 
 .story tfoot td {
     border-top: 1px solid var(--axis);
     font-weight: 600;
 }
 
-.story .breakdown {
-    min-width: 13rem;
+.story tr.part td {
+    border-top: none;
+    padding-top: 0.15rem;
+    color: var(--ink-3);
 }
 
-.story .breakdown small {
-    display: block;
-    margin-top: 0.3rem;
-    font-size: 0.75rem;
-    white-space: normal;
+.story tr.part td:first-child {
+    padding-left: 1.4rem;
+}
+
+.group + .group {
+    margin-top: 1.3rem;
 }
 
 .stackbar {
@@ -774,8 +749,6 @@ a {
     height: 22px;
     min-width: 0;
 }
-
-.stackbar.thin { height: 10px; }
 
 .stack-seg {
     display: flex;
@@ -796,15 +769,10 @@ a {
 }
 
 .ph-lock { background: var(--ph-1); }
-.ph-disk { background: var(--ph-2); }
 .ph-replication { background: var(--ph-3); }
-.ph-reply { background: var(--ph-4); }
-.ph-reply .seg-label { color: #ffffff; }
 .ph-outside { background: var(--ph-out); }
 .swatch.ph-lock { background: var(--ph-1); }
-.swatch.ph-disk { background: var(--ph-2); }
 .swatch.ph-replication { background: var(--ph-3); }
-.swatch.ph-reply { background: var(--ph-4); }
 .swatch.ph-outside { background: var(--ph-out); }
 
 .legend.votes {

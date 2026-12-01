@@ -435,8 +435,9 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_s
     crowns = [t for t, node_id, term in checks.crowned if faults_began <= t <= measured_until]
     terms_then = [term for t, node_id, term in checks.crowned if t < faults_began]
     sent, lat = checks.client_writes(checks.write_log, faults_began, measured_until)
-    # a redirect isn't counted: the node only named the leader, it never tried the write
-    counted = sent["ok"] + sent["idk"] + sent["timeout"]
+    # writes turned away before any log took them aren't counted: a redirect, or a node that knew no leader
+    total = sum(sent[name] for name in checks.OUTCOMES)
+    counted = total - sent["turned_away"]
 
     metrics = {
         "seconds": round(seconds, 1),
@@ -455,7 +456,8 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_s
         "healthy_per_sec": round(healthy_per_sec, 1),
         "goodput": round(len(lat) / seconds / healthy_per_sec, 4) if healthy_per_sec else None,
         "ack_rate": round(sent["ok"] / counted, 4) if counted else None,
-        "sent": sum(sent.values()),
+        "sent": total,
+        "turned_away": sent["turned_away"],
         "clients": clients_wanted,
         "p50": checks.pct(lat, 0.5) and round(checks.pct(lat, 0.5), 2),
         "p99": checks.pct(lat, 0.99) and round(checks.pct(lat, 0.99), 2),
