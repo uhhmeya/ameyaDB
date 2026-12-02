@@ -12,6 +12,17 @@ during various raft edge cases
 7. Built a seeded chaos test that layers crashes, send/receive only nodes, packet loss, slow disks, and freezes on AWS cluster to confirm correctness
 8. Tediously built logging tool through scout nodes to ensure correctness through sweep test covering 34 classic handpicked raft edge cases!!
 
+# Layout
+```
+engine/src/      C++ raft node (what runs on the 5 EC2s)
+test/            python: relay, chaos test, checks, analyzer (explain.py), selftest
+dooby.sh         starts everything
+yap/             stuff you don't edit: aws/ (terraform + packer), frontend/, venv/, old build dirs
+engine/yap/      C++ build output + local node logs
+```
+On AWS the bastion runs `python3 test/relay.py` from the repo root, so `runs/` and `relay_epoch` live at the repo root there.
+Nodes build straight from `engine/src/server`.
+
 # Technical Details
 1. Found race where kernel could reuse a file-descriptor(FD) that my process still thought was in use, fixed by changing which method closes the FD
 2. Found race where follower could ACK a dead leader which hits a closed socket which crashes the follower. Fixed by ignoring SIGPIPE.
@@ -36,7 +47,7 @@ Run this every time terraform/packer/dooby is edited.
 3. that's it :)
 
 # Why is my IDE not recognizing the CPP files?
-1. run `cmake -S . -B build` from `engine\`
+1. run `cmake -S . -B yap/build` from `engine/`
 2. click the `file` on the top left of your screen
 3. click invalidate caches
 4. click invalidate & restart

@@ -1,32 +1,49 @@
+# the one .gitignore for the whole repo
+
+# --- secrets ---
+*.pem
+*.key
+.env
+*.local
+
+# --- aws (terraform / packer) ---
 **/.terraform/
 *.tfstate
 *.tfstate.backup
 .terraform.lock.hcl
 
-*.pem
-*.key
-
+# --- engine (C++) build output, logs and the node's on-disk data ---
 build/
-engine/build/
 cmake-build-*/
+engine/yap/
+engine/src/output/
 *.o
 *.a
 *.out
 *.dSYM/
 
+# --- python (test/) ---
 venv/
 __pycache__/
 *.pyc
-
-.DS_Store
-
-.idea/
-
-engine/src/output
-engine/debug
-
 runs/
 relay_epoch
 
+# --- frontend (yap/frontend) ---
+node_modules/
+dist/
+dist-ssr/
+*.log
+!yap/aws/packer/build.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-
+# --- editors / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.suo
+*.sw?

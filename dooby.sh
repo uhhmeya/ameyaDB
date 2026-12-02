@@ -7,7 +7,7 @@ set -uo pipefail
 {
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TF_DIR="$ROOT_DIR/terraform"
+TF_DIR="$ROOT_DIR/yap/aws/terraform"
 SSH_KEY_PATH="$HOME/.ssh/ameyaDB"
 REPO_NAME_ON_BASTION="ameyaDB"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
@@ -149,7 +149,7 @@ look_up_node_ids_and_bastion_details() {
 
 start_website_in_background() {
   echo "starting frontend..."
-  ( cd "$ROOT_DIR/frontend" && exec npm run dev >/dev/null 2>&1 ) &
+  ( cd "$ROOT_DIR/yap/frontend" && exec npm run dev >/dev/null 2>&1 ) &
   FRONTEND_PID=$!
   echo "open this link to continue : http://localhost:5173"
 }
@@ -180,7 +180,7 @@ restart_bastion_machine_and_wait_until_reachable() {
 start_relay_on_bastion_in_background() {
   (
     ssh -tt -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-        -i "$SSH_KEY_PATH" "ec2-user@$BASTION_IP" "cd $REPO_NAME_ON_BASTION && git pull --quiet && exec python3 -u relay.py"
+        -i "$SSH_KEY_PATH" "ec2-user@$BASTION_IP" "cd $REPO_NAME_ON_BASTION && git pull --quiet && exec python3 -u test/relay.py"
     rc=$?; echo "!! relay exited (code $rc)"
   ) > >(tee "$RELAY_LOG_FILE") 2>&1 &
   RELAY_PID=$!
