@@ -20,7 +20,6 @@ EPS = 1e-6
 CARRY_SEC = 0.1
 MSG_CAUSES = ("vreq", "vres", "ae", "aeres", "snap")
 
-# every second of out-of-service time gets the first of these whose rule is true at that moment
 CAUSES = [
     ("test_stalled", "test stalled", "other", "the harness itself was frozen, not the cluster"),
     ("no_majority", "no majority possible", "none", "nothing: fewer than 3 nodes were alive and linked both ways"),

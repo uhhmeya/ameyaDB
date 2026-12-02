@@ -14,7 +14,6 @@ ROLE_NAMES = ["follower", "candidate", "leader", "precandidate"]
 OUTAGE_MIN_SEC = 0.1
 OUTCOMES = {"ok": 0, "redirect": 1, "idk": 2, "timeout": 3}
 
-
 t0 = 0.0
 up = {n: False for n in range(NUM_NODES)}
 stats = {}
@@ -301,7 +300,6 @@ def client_writes(log, start, end):
     counts["turned_away"] = away
     return counts, sorted(lat)
 
-
 def find_outages(ack_times, start, end, min_gap):
     outages = []
     last = start
@@ -325,13 +323,11 @@ def pct(sorted_values, q):
     rank = max(1, math.ceil(q * len(sorted_values)))
     return sorted_values[rank - 1]
 
-
 def viable(alive, links):
     for node in alive:
         peers = sum(1 for link in links if node in link and link <= alive)
         if peers + 1 >= MAJORITY: return True
     return False
-
 
 def terms_with_two_leaders(wins):
     by_term = {}
