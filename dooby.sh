@@ -180,7 +180,7 @@ restart_bastion_machine_and_wait_until_reachable() {
 start_relay_on_bastion_in_background() {
   (
     ssh -tt -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-        -i "$SSH_KEY_PATH" "ec2-user@$BASTION_IP" "cd $REPO_NAME_ON_BASTION && git pull --quiet && exec python3 -u test/relay.py"
+        -i "$SSH_KEY_PATH" "ec2-user@$BASTION_IP" "cd $REPO_NAME_ON_BASTION && git fetch --quiet origin && git reset --quiet --hard origin/main && exec python3 -u test/relay.py"
     rc=$?; echo "!! relay exited (code $rc)"
   ) > >(tee "$RELAY_LOG_FILE") 2>&1 &
   RELAY_PID=$!
