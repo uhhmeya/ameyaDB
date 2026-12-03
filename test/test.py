@@ -63,7 +63,6 @@ deaf_to = set()
 is_test_over = False
 phase = "idle"
 frames = []
-viable_log = []
 worst_lag_ms = 0
 ramp_lag_ms = 0
 clients_wanted = 0
@@ -252,13 +251,6 @@ async def send_frames_4ever():
         frames.append(frame)
         await send_to_browser({"frame": frame})
 
-async def watch_viable_4ever():
-    while True:
-        answer = chaos.viable_now()
-        if not viable_log or viable_log[-1][1] != answer:
-            viable_log.append((checks.now(), answer))
-        await asyncio.sleep(0.1)
-
 async def watch_myself_4ever():
     global worst_lag_ms, ramp_lag_ms
     while True:
@@ -270,12 +262,6 @@ async def watch_myself_4ever():
         if lag_ms > STALL_MS:
             end = checks.now()
             checks.raw["stalls"].append([round(end - lag_ms / 1000 - 0.01, 4), round(end, 4)])
-
-def viable_spans(end):
-    spans = []
-    for i, (t, answer) in enumerate(viable_log):
-        if answer: spans.append((t, viable_log[i + 1][0] if i + 1 < len(viable_log) else end))
-    return spans
 
 async def acked_per_sec(seconds):
     before = checks.totals["ok"]
@@ -427,10 +413,6 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
                          f"testy froze for up to {round(worst_lag_ms)}ms, nodes dropped {checks.counts['notes_lost']} telemetry lines"))
 
     seconds = measured_until - faults_began
-    outages = checks.find_outages(checks.acks, faults_began, measured_until, checks.OUTAGE_MIN_SEC)
-    could_have_led = viable_spans(measured_until)
-    oos = sum(end - start for start, end in outages)
-    oos_avoidable = checks.overlap(outages, could_have_led)
 
     campaigns = [t for t, node_id, term in checks.elections if faults_began <= t <= measured_until]
     crowns = [t for t, node_id, term in checks.crowned if faults_began <= t <= measured_until]
@@ -442,12 +424,6 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
 
     metrics = {
         "seconds": round(seconds, 1),
-        "availability": round(1 - oos / seconds, 4),
-        "oos": round(oos, 2),
-        "oos_avoidable": round(oos_avoidable, 2),
-        "oos_unavoidable": round(oos - oos_avoidable, 2),
-        "outages": len(outages),
-        "longest_outage": round(max([end - start for start, end in outages], default=0), 2),
         "elections": len(campaigns),
         "elections_per_min": round(len(campaigns) / seconds * 60, 1),
         "leader_changes": len(crowns),
@@ -474,7 +450,6 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
         "verdict": verdict, "passed": passed, "unsafe": unsafe, "checks": results, "metrics": metrics,
         "nodes": nodes, "faults": chaos.faults,
         "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2), round(max_writes_until, 2)],
-        "outages": [[round(start, 3), round(end, 3), round(checks.overlap([(start, end)], could_have_led), 3)] for start, end in outages],
     }
 
 async def run_one(run):
@@ -487,11 +462,11 @@ async def run_one(run):
     is_test_over = False
     worst_lag_ms = 0
     clients_wanted = 0
-    del frames[:], viable_log[:]
+    del frames[:]
     chaos.begin_run(flags, run["hard"])
     checks.begin_run()
     await send_to_browser({"run": run})
-    watchers = [asyncio.create_task(watcher()) for watcher in (send_frames_4ever, watch_viable_4ever, watch_myself_4ever)]
+    watchers = [asyncio.create_task(watcher()) for watcher in (send_frames_4ever, watch_myself_4ever)]
 
     phase = "reset"
     if run["fresh"]:
@@ -552,7 +527,6 @@ async def run_one(run):
     frames.append(make_frame())
     await send_to_browser({"frame": frames[-1]})
     await send_to_browser({"summary": summary})
-    await send_to_browser({"raw": raw})
 
     os.makedirs(f"runs/{run['id']}", exist_ok=True)
     with open(f"runs/{run['id']}/summary.json", "w") as f: json.dump({"run": run, "summary": summary}, f)

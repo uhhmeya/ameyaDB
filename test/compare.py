@@ -15,8 +15,8 @@ import sys
 from math import comb
 
 ROWS = [
-    ("oos", "out of service (s)", True),
-    ("oos_no_majority", "  no majority possible", True),
+    ("availability", "availability", False),
+    ("oos", "downtime (s)", True),
     ("oos_removed_leader", "  working leader removed", True),
     ("oos_cant_hear", "  leader can't hear", True),
     ("oos_noticing", "  failure detection", True),

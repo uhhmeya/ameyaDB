@@ -35,8 +35,9 @@ Nodes build straight from `engine/src/server`.
 
 # Performance specifics
 HB interval is 100ms. Election timeout is 1s. Follower forces new log entries to disk before
-ACK'ing leader. Downtime is the sum of outages. The Cluster must not ACK ANY client for 0.1s 
-for it to be considered an outage. 
+ACK'ing leader. An outage is more than 0.1s with no ACK to any client, counting only time when a leader
+was possible (some node up and linked both ways to 2 others). Downtime is the sum of outages.
+Availability = 1 - downtime / time a leader was possible.
 
 # `./dooby.sh --fresh`
 Run this every time terraform/packer/dooby is edited.

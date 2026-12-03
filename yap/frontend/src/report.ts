@@ -1,5 +1,5 @@
-import type { Explain, FailRow, RunHeader, Summary } from './hooks/useRelay.tsx'
-import { fmtMs, fmtMsShort, fmtPct, fmtSecs, fmtThousands } from './charts/scale.ts'
+import type { Explain, FailRow, Summary } from './hooks/useRelay.tsx'
+import { fmtMs, fmtMsShort, fmtPct, fmtThousands } from './charts/scale.ts'
 
 export const PHASES: { key: string, label: string }[] = [
     { key: 'lock', label: 'LOCK' },
@@ -37,8 +37,11 @@ export function statsOf(summary: Summary): Stat[] {
     const ackRate = metrics.ack_rate ?? (writes ? writes.throughput.acked / Math.max(1, writes.throughput.acked + failed) : null)
 
     const stats: (Stat | null)[] = [
-        { name: 'availability', value: fmtPct(metrics.availability), about: 'share of the time the cluster was acking writes' },
-        { name: 'out of service', value: `${(metrics.oos ?? 0).toFixed(1)}s`, about: 'every gap of over 100ms with no write acked, added up' },
+        { name: 'availability', value: fmtPct(metrics.availability), about: 'share of the time a leader was possible that the cluster was acking writes' },
+        { name: 'downtime', value: metrics.oos == null ? '–' : `${metrics.oos.toFixed(1)}s`,
+          about: 'every gap of over 100ms with no write acked while a leader was possible, added up' },
+        metrics.no_leader != null ? { name: 'no leader possible', value: `${metrics.no_leader.toFixed(1)}s`,
+                                      about: 'time the faults left no node up and linked both ways to 2 others: not downtime, and left out of availability' } : null,
         { name: 'ack rate', value: fmtPct(ackRate), about: 'acked client writes out of the ones that went into a log or got no answer' },
         { name: 'acks per second', value: String(Math.round(metrics.writes_per_sec ?? 0)) },
         { name: 'p50 latency', value: ms(metrics.p50) },
@@ -56,42 +59,4 @@ export function statsOf(summary: Summary): Stat[] {
                                         about: "log entries applied on all 5 nodes, incl. each new leader's no-op" } : null,
     ]
     return stats.filter((stat): stat is Stat => stat !== null)
-}
-
-export function reportText(header: RunHeader, summary: Summary): string {
-    const explain = summary.explain
-    const flags = Object.keys(header.flags).sort().join(' ') || 'none'
-    const lines = [`ameyaDB chaos test ${header.id}: ${summary.passed ? 'passed' : 'FAILED'}, ${Math.round(header.seconds / 60)} min of faults, flags ${flags}`, '']
-    const row = (name: string, value: string, indent = 0) => `${' '.repeat(indent)}${name.padEnd(34 - indent)}  ${value}`
-
-    for (const stat of statsOf(summary)) lines.push(row(stat.name, stat.value))
-    if (!summary.passed) {
-        lines.push('', 'failed checks')
-        for (const check of summary.checks.filter(check => check.ok !== true)) lines.push(row(check.name, check.detail, 2))
-    }
-    if (!explain) return lines.join('\n') + '\n'
-
-    lines.push('', 'why writes stopped')
-    for (const cause of explain.causes.filter(cause => cause.seconds > 0).sort((a, b) => b.seconds - a.seconds)) {
-        lines.push(row(cause.label, fmtSecs(cause.seconds), 2))
-        for (const [part, seconds] of causeParts(explain, cause.key)) lines.push(row(part, fmtSecs(seconds), 4))
-    }
-
-    lines.push('', 'elections')
-    for (const kind of explain.elections.classes) lines.push(row(kind.label, `${kind.count} started, ${kind.won} won`, 2))
-
-    const writes = explain.writes
-    if (writes) {
-        lines.push('', `where the time of a write goes (${PHASES.map(phase => phase.label).join(' + ')})`)
-        for (const band of writes.latency.bands) {
-            lines.push(row(band.name, `${fmtMsShort(band.total_ms)} = ${PHASES.map(phase => fmtMsShort(band.phases[phase.key] ?? 0)).join(' + ')}`, 2))
-        }
-        for (const [title, away] of [['writes turned away before entering a log', true], ['writes not acked', false]] as const) {
-            const rows = writes.failed.rows.filter(failRow => turnedAway(failRow) === away)
-            if (rows.length === 0) continue
-            lines.push('', title)
-            for (const failRow of rows) lines.push(`${String(failRow.count).padStart(8)}  ${failRow.reason}`)
-        }
-    }
-    return lines.join('\n') + '\n'
 }

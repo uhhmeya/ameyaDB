@@ -300,23 +300,29 @@ def client_writes(log, start, end):
     counts["turned_away"] = away
     return counts, sorted(lat)
 
-def find_outages(ack_times, start, end, min_gap):
-    outages = []
+def find_outages(ack_times, start, end, min_gap, excluding=()):
+    """gaps of over min_gap with no ack, minus the excluding spans (sorted, not overlapping: when no leader was
+    possible). each piece left counts only if it is still over min_gap"""
+    gaps = []
     last = start
     for t in ack_times:
         if t < start: continue
         if t > end: break
-        if t - last > min_gap: outages.append((last, t))
+        if t - last > min_gap: gaps.append((last, t))
         last = t
-    if end - last > min_gap: outages.append((last, end))
-    return outages
+    if end - last > min_gap: gaps.append((last, end))
+    if not excluding: return gaps
 
-def overlap(spans_a, spans_b):
-    total = 0.0
-    for a0, a1 in spans_a:
-        for b0, b1 in spans_b:
-            total += max(0.0, min(a1, b1) - max(a0, b0))
-    return total
+    outages, i = [], 0
+    for a, b in gaps:
+        while i < len(excluding) and excluding[i][1] <= a: i += 1
+        j = i
+        while j < len(excluding) and excluding[j][0] < b:
+            if excluding[j][0] - a > min_gap: outages.append((a, excluding[j][0]))
+            a = max(a, excluding[j][1])
+            j += 1
+        if b - a > min_gap: outages.append((a, b))
+    return outages
 
 def pct(sorted_values, q):
     if not sorted_values: return None

@@ -17,7 +17,7 @@ function orList(items: string[]): string {
 
 export function CausesTable({ explain }: { explain: Explain }) {
     const rows = explain.causes.filter(cause => cause.seconds > 0).sort((a, b) => b.seconds - a.seconds)
-    if (rows.length === 0) return <p className="quiet">writes never stopped for longer than 100ms</p>
+    if (rows.length === 0) return <p className="quiet">no downtime: acks never stopped for over 100ms while a leader was possible</p>
     // slow commits comes in too many combinations to list: name what it is made of under the table instead
     const slowMadeOf = Array.from(new Set(causeParts(explain, 'slow_commits').flatMap(([part]) => part.split(' + '))))
 

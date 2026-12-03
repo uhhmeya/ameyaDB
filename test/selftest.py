@@ -25,10 +25,21 @@ def test_acks_outside_the_window_are_ignored():
     acks = [0.5, 1.0, 1.05, 1.1, 5.0]
     assert checks.find_outages(acks, 1.0, 1.1, 0.1) == []
 
-def test_overlap_only_counts_time_inside_both():
-    outages = [(1.0, 3.0), (10.0, 11.0)]
-    viable = [(0.0, 2.0), (10.5, 20.0)]
-    assert checks.overlap(outages, viable) == 1.5
+def test_a_gap_is_cut_around_time_when_no_leader_was_possible():
+    assert checks.find_outages([0.0, 3.0], 0.0, 3.0, 0.1, [(1.0, 2.5)]) == [(0.0, 1.0), (2.5, 3.0)]
+
+def test_a_leftover_piece_of_100ms_or_less_is_not_an_outage():
+    assert checks.find_outages([0.0, 2.05], 0.0, 2.05, 0.1, [(0.08, 2.0)]) == []
+
+def test_one_gap_can_lose_several_no_leader_spans():
+    assert checks.find_outages([0.0, 10.0], 0.0, 10.0, 0.1, [(1.0, 2.0), (4.0, 9.95)]) == [(0.0, 1.0), (2.0, 4.0)]
+
+def test_an_ack_inside_a_no_leader_span_still_cuts_cleanly():
+    assert checks.find_outages([0.0, 1.02, 5.0], 0.0, 5.0, 0.1, [(1.0, 4.0)]) == [(0.0, 1.0), (4.0, 5.0)]
+
+def test_no_leader_spans_outside_every_gap_change_nothing():
+    acks = [0.00, 0.05, 0.10, 1.10, 1.15, 2.00]
+    assert checks.find_outages(acks, 0.0, 2.0, 0.1, [(0.0, 0.1)]) == [(0.10, 1.10), (1.15, 2.00)]
 
 
 FULL_MESH = set(chaos.ALL_LINKS)
@@ -404,7 +415,8 @@ def test_explain_add_to_puts_the_result_and_its_headline_in_the_summary():
     explain.add_to(summary, run.raw, None)
     assert "explain_error" not in summary
     assert summary["explain"]["oos"] == explain.explain(run.raw)["oos"]
-    assert "oos_no_majority" in summary["metrics"] and "elections_necessary" in summary["metrics"]
+    assert all(key in summary["metrics"] for key in ("availability", "oos", "no_leader", "outages", "longest_outage", "elections_necessary"))
+    assert "oos_no_majority" not in summary["metrics"]
 
 
 def test_explain_a_leader_crash_is_noticing_then_electing_then_the_first_write():
@@ -481,7 +493,7 @@ def test_explain_a_deaf_leader_with_loyal_followers_is_leader_cant_hear():
     result = run.result()
     assert near(result["by_cause"]["cant_hear"], result["oos"], 1e-9) and near(result["oos"], 5.01)
 
-def test_explain_a_majority_crash_is_no_majority_and_its_elections_are_hopeless():
+def test_explain_a_majority_crash_is_not_downtime_and_its_elections_are_hopeless():
     run = FakeRun()
     run.acks(0, 1.0, 10.0)
     for node in (2, 3, 4): run.applied(10.0, node, "dead")
@@ -490,7 +502,27 @@ def test_explain_a_majority_crash_is_no_majority_and_its_elections_are_hopeless(
     for node in (2, 3, 4): run.follow(14.0, node, 5, 0)
     run.acks(0, 14.2, 20.0)
     result = run.result()
-    assert near(result["by_cause"]["no_majority"], 4.0) and "hopeless" in [e[3] for e in result["elections"]["list"]]
+    assert explain.no_leader_spans(explain.Model(run.raw), run.raw["window"]) == [(10.0, 14.0)]
+    assert near(result["no_leader"], 4.0) and near(result["oos"], 0.2) and "no_majority" not in result["by_cause"]
+    assert near(result["availability"], 1 - 0.2 / 15.0, 1e-4)
+    assert "hopeless" in [e[3] for e in result["elections"]["list"]]
+
+def test_explain_a_majority_that_can_only_send_one_way_leaves_no_leader_possible():
+    run = FakeRun()
+    run.acks(0, 1.0, 10.0)
+    for node in (2, 3, 4): run.applied(10.0, node, "link all 0 0 100")
+    for node in (2, 3, 4): run.applied(13.0, node, "link all 0 0 0")
+    run.acks(0, 13.05, 20.0)
+    result = run.result()
+    assert explain.no_leader_spans(explain.Model(run.raw), run.raw["window"]) == [(10.0, 13.0)]
+    assert result["oos"] == 0
+
+def test_explain_a_window_where_no_leader_was_ever_possible_has_no_availability():
+    run = FakeRun()
+    for node in (2, 3, 4): run.applied(0.5, node, "dead")
+    run.raw["window"] = [1.0, 5.0, 5.0]
+    result = explain.explain(run.raw)
+    assert near(result["no_leader"], 4.0) and result["oos"] == 0 and result["availability"] is None
 
 def test_explain_a_split_vote_makes_retries_and_extra_election_rounds():
     run = FakeRun()
@@ -545,7 +577,7 @@ def test_explain_a_leader_waiting_on_a_snapshot_is_catching_up():
     run.acks(0, 13.7, 20.0)
     result = run.result()
     by = result["by_cause"]
-    assert near(by["no_majority"], 3.0) and near(by["catching_up"], 0.7), by
+    assert near(result["no_leader"], 3.0) and near(by["catching_up"], 0.7), by
     assert any(seg[2] == "catching_up" and seg[3] == "snapshot" for seg in result["segments"])
 
 def test_explain_time_the_test_itself_was_frozen_is_its_own_cause():
@@ -656,6 +688,19 @@ def test_lost_throughput_splits_into_outage_time_and_slow_time():
     assert t["expected"] == 1000 and t["acked"] == 10 and t["lost_in_outages"] == 100 and t["lost_while_serving"] == 890
     assert t["by_cause"]["noticing"] == 100
 
+def test_a_failed_write_sent_while_no_leader_was_possible_says_so():
+    run = steady_run()
+    log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 0, None)])
+    result = explain.explain_writes(log, explain.Model(run.raw), [], run.raw["window"], 100.0, 0.0, [(5.0, 8.0)])
+    assert result["failed"]["rows"][0]["during"] == {"no leader possible": 1}
+
+def test_lost_throughput_only_expects_writes_while_a_leader_was_possible():
+    run = steady_run()
+    result = explain.explain_writes(latency_log(n=10), explain.Model(run.raw), [[5.0, 6.0, "noticing", ""]],
+                                    [1.0, 11.0, 11.0], 100.0, 1.0, [(8.0, 10.0)])
+    t = result["throughput"]
+    assert t["seconds"] == 8.0 and t["expected"] == 800 and t["lost_in_outages"] == 100 and t["lost_while_serving"] == 690
+
 
 def saved_run(seed, oos, label="baseline", writes_per_sec=1000.0, removed=0.0):
     return {"run": {"id": f"r{seed}{label}", "seed": seed, "label": label},
@@ -697,6 +742,10 @@ def test_compare_ties_count_as_neither_better_nor_worse():
     pairs, _, _ = compare.pair(before, after)
     row = compare.change(pairs, "oos", lower_is_better=True)
     assert row["better"] == 1 and row["worse"] == 1 and row["of"] == 3
+
+def test_compare_shows_availability_and_downtime_but_not_no_majority():
+    rows = {row[0]: row for row in compare.ROWS}
+    assert rows["availability"][2] is False and rows["oos"][1] == "downtime (s)" and "oos_no_majority" not in rows
 
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_")]

@@ -1,9 +1,11 @@
+import { useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import type { ClusterStatus, Recording } from '../hooks/useRelay.tsx'
 import Header from '../header.tsx'
 import Latency from '../charts/latency.tsx'
 import { CausesTable, ElectionsTable, FailedWrites, LatencyBars } from '../charts/story.tsx'
-import { reportText, statsOf } from '../report.ts'
+import { statsOf } from '../report.ts'
+import { savePng } from '../png.ts'
 
 type DebugProps = {
     recording: Recording
@@ -14,21 +16,26 @@ function Debug({ recording, status }: DebugProps) {
     const { header, frames, summary } = recording
     const explain = summary?.explain
     const writes = explain?.writes ?? null
+    const screenRef = useRef<HTMLDivElement>(null)
+    const [saving, setSaving] = useState(false)
     if (!header && status.heardFromRelay && !status.busy) return <Navigate to="/run" replace />
 
-    function downloadReport() {
-        if (!header || !summary) return
-        const link = document.createElement('a')
-        link.href = URL.createObjectURL(new Blob([reportText(header, summary)], { type: 'text/plain' }))
-        link.download = `${header.id}.txt`
-        link.click()
-        URL.revokeObjectURL(link.href)
+    async function downloadPng() {
+        if (!header || !screenRef.current || saving) return
+        setSaving(true)
+        try {
+            await savePng(screenRef.current, `${header.id}.png`)
+        } catch (error) {
+            console.error('could not save the PNG', error)
+        } finally {
+            setSaving(false)
+        }
     }
 
     return (
-        <div className="screen">
+        <div className="screen" ref={screenRef}>
             <Header page="live">
-                {summary && <button className="ghost-button" onClick={downloadReport}>download this run</button>}
+                {summary && <button className="ghost-button" data-png="skip" onClick={downloadPng} disabled={saving}>{saving ? 'saving…' : 'download this run'}</button>}
                 {header && header.label !== 'baseline' && <span className="chip">{header.label}</span>}
                 {summary && (
                     <span className={`status-chip ${summary.passed ? 'good' : 'critical'}`}>
@@ -63,7 +70,7 @@ function Debug({ recording, status }: DebugProps) {
 
                 {explain && (
                     <section className="panel">
-                        <h2>why writes stopped</h2>
+                        <h2>downtime causes</h2>
                         <CausesTable explain={explain} />
                     </section>
                 )}

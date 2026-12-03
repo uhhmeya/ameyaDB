@@ -205,20 +205,6 @@ a {
     vertical-align: 0.1em;
 }
 
-.open-saved {
-    position: relative;
-    font-size: 1rem;
-    padding: 0.75em 1.3em;
-}
-
-.open-saved input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-}
-
 .node-dots {
     display: flex;
     gap: 0.75rem;
@@ -802,7 +788,6 @@ a {
 
 .tabs a:focus-visible,
 .ghost-button:focus-visible,
-.open-saved:has(input:focus-visible),
 .run-button:focus-visible,
 .toggle:has(input:focus-visible),
 .field input:focus-visible,

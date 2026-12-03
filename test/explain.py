@@ -1,4 +1,4 @@
-"""Turns one run's records into answers: why writes stopped, why each election happened, why writes failed, where write time went.
+"""Turns one run's records into answers: what caused downtime, why each election happened, why writes failed, where write time went.
 
 Everything here is a pure function of the run's records, so a saved run can be explained again later:
     python3 explain.py runs/<id>/raw.json      or      python3 explain.py <downloaded run>.json
@@ -22,7 +22,6 @@ MSG_CAUSES = ("vreq", "vres", "ae", "aeres", "snap")
 
 CAUSES = [
     ("test_stalled", "test stalled", "other", "the harness itself was frozen, not the cluster"),
-    ("no_majority", "no majority possible", "none", "nothing: fewer than 3 nodes were alive and linked both ways"),
     ("reconnecting", "reconnecting", "recovery", "engine: the links allowed a majority but the TCP connections were not open yet"),
     ("removed_leader", "working leader removed", "raft", "PreVote: a working leader stepped down to a term from an election that did not need to happen, counted while that leader could still have served"),
     ("cant_hear", "leader can't hear", "raft", "CheckQuorum: followers kept hearing the leader, the leader heard fewer than 2 of them"),
@@ -379,7 +378,6 @@ class Decider:
     def decide(self, t, outage):
         model = self.model
         if model.in_stall(t): return "test_stalled", ""
-        if not any(model.could_lead_net(node, t) for node in range(NUM_NODES)): return "no_majority", ""
         if not any(model.could_lead(node, t) for node in range(NUM_NODES)): return "reconnecting", ""
         if outage["removal"] is not None and model.could_lead(outage["removal"][1], t):
             return "removed_leader", self.phase(t, outage)[0]
@@ -418,8 +416,21 @@ class Decider:
         return "unknown", ""
 
 
-def find_outages(acks, window):
-    return checks.find_outages(acks, window[0], window[2], checks.OUTAGE_MIN_SEC)
+def no_leader_spans(model, window):
+    """when the faults left no leader possible: no node up and linked both ways to enough others for a majority.
+    that time is not downtime, and it is left out of availability"""
+    w0, w1 = window[0], window[2]
+    times = {w0, w1}
+    for node in range(NUM_NODES):
+        for timeline in [model.alive[node], model.frozen[node], model.allowed[node]] + model.knobs[node]:
+            times.update(t for t in timeline.times if w0 < t < w1)
+    times = sorted(times)
+    spans = []
+    for a, b in zip(times, times[1:]):
+        if b <= a or any(model.could_lead_net(node, (a + b) / 2) for node in range(NUM_NODES)): continue
+        if spans and spans[-1][1] == a: spans[-1] = (spans[-1][0], b)
+        else: spans.append((a, b))
+    return spans
 
 
 def opener(model, outage, last_leader):
@@ -500,7 +511,9 @@ def explain(raw, log=None, healthy_per_sec=0.0):
     for election in elections: model.breaks.update(t for t in (election.t, election.end) if t != float("inf"))
     model.breaks.update(row[0] for row in raw.get("prevotes", []))
 
-    outages = find_outages(acks, window)
+    spans = no_leader_spans(model, window)
+    no_leader = sum(b - a for a, b in spans)
+    outages = checks.find_outages(acks, window[0], window[2], checks.OUTAGE_MIN_SEC, spans)
     decider = Decider(model, elections, raw.get("prevotes", []))
     segments, described = attribute(model, decider, outages, removals)
 
@@ -512,6 +525,7 @@ def explain(raw, log=None, healthy_per_sec=0.0):
     for outage in described:
         for cause in outage["by"]: count[cause] += 1
     oos = sum(b - a for a, b in outages)
+    counted = window[2] - window[0] - no_leader
 
     in_window = [election for election in elections if window[0] <= election.t <= window[2]]
     classes = [{"key": key, "label": label, "about": about, "count": sum(e.kind == key for e in in_window),
@@ -519,6 +533,8 @@ def explain(raw, log=None, healthy_per_sec=0.0):
 
     return {
         "oos": oos,
+        "no_leader": no_leader,
+        "availability": 1 - oos / counted if counted > 0 else None,
         "by_cause": by_cause,
         "causes": [{"key": key, "label": label, "group": group, "fix": fix, "seconds": round(by_cause[key], 3),
                     "outages": count[key], "longest": round(longest[key], 3)} for key, label, group, fix in CAUSES],
@@ -530,13 +546,17 @@ def explain(raw, log=None, healthy_per_sec=0.0):
         },
         "failover": failover(described),
         "votes": refused_votes(raw, window),
-        "writes": explain_writes(log, model, segments, window, healthy_per_sec, oos) if log is not None else None,
+        "writes": explain_writes(log, model, segments, window, healthy_per_sec, oos, spans) if log is not None else None,
     }
 
 
 def headline(result):
     """the numbers worth comparing between runs, flat"""
     out = {f"oos_{cause['key']}": cause["seconds"] for cause in result["causes"]}
+    availability = result["availability"]
+    out.update({"availability": None if availability is None else round(availability, 4), "oos": round(result["oos"], 2),
+                "no_leader": round(result["no_leader"], 2), "outages": len(result["outages"]),
+                "longest_outage": round(max([o["t1"] - o["t0"] for o in result["outages"]], default=0), 2)})
     out.update({f"elections_{row['key']}": row["count"] for row in result["elections"]["classes"]})
     out.update({key: value for key, value in result["failover"].items() if key != "outages"})
     return out
@@ -621,10 +641,17 @@ def situation(model, leader, t, sent_now):
     return tags or ["nothing unusual"]
 
 
-def explain_writes(log, model, segments, window, healthy_per_sec, oos):
-    """why client writes failed, where the time of acked ones went, and how much throughput the faults cost"""
+def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader=()):
+    """why client writes failed, where the time of acked ones went, and how much throughput the faults cost.
+    no_leader: the spans when no leader was possible"""
     w0, w1 = window[0], window[2]
     starts = [segment[0] for segment in segments]
+    span_starts = [span[0] for span in no_leader]
+
+    def during_at(t):
+        i = bisect.bisect_right(span_starts, t) - 1
+        if i >= 0 and t < no_leader[i][1]: return "no leader possible"
+        return cause_at(segments, starts, t)
 
     failed = {}
     for i in range(len(log)):
@@ -634,7 +661,7 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos):
         row = failed.setdefault((outcome, reason), {"outcome": outcome, "reason": reason, "count": 0, "during": {},
                                                     "turned_away": checks.turned_away(log.outcome[i], log.server_end[i])})
         row["count"] += 1
-        during = cause_at(segments, starts, log.began[i])
+        during = during_at(log.began[i])
         row["during"][during] = row["during"].get(during, 0) + 1
 
     def total_ms(i):
@@ -689,7 +716,7 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos):
 
     slowest, slowest_tenth = slowest_part(100), slowest_part(1000)
 
-    seconds = max(0.0, w1 - w0)
+    seconds = max(0.0, w1 - w0 - sum(b - a for a, b in no_leader))
     acked_count = sum(1 for i in range(len(log)) if log.kind[i] == 0 and log.outcome[i] == 0 and w0 <= log.ended[i] <= w1)
     expected = round(healthy_per_sec * seconds)
     in_outages = round(healthy_per_sec * oos)
@@ -711,7 +738,8 @@ def main(path):
     with open(path) as f: saved = json.load(f)
     raw = saved.get("raw", saved)
     result = explain(raw)
-    print(f"out of service: {result['oos']:.2f}s")
+    availability = "–" if result["availability"] is None else f"{result['availability'] * 100:.1f}%"
+    print(f"downtime: {result['oos']:.2f}s, availability {availability}, not counted (no leader possible): {result['no_leader']:.2f}s")
     for cause in result["causes"]:
         if cause["seconds"] > 0: print(f"  {cause['seconds']:8.2f}s  {cause['label']:<28} {cause['outages']:>4} outages, longest {cause['longest']:.2f}s")
     print("elections:")

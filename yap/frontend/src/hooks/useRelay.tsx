@@ -111,7 +111,6 @@ export type Summary = {
     nodes: (NodeAtEnd | null)[]
     faults: Fault[]
     window: number[]
-    outages: [number, number, number][]
     explain?: Explain
     explain_error?: string
 }
@@ -129,11 +128,10 @@ export type Recording = {
     events: TimelineEvent[]
     faults: Fault[]
     summary: Summary | null
-    raw: unknown
 }
 
 function emptyRecording(header: RunHeader | null): Recording {
-    return { header, frames: [], events: [], faults: [], summary: null, raw: null }
+    return { header, frames: [], events: [], faults: [], summary: null }
 }
 
 const LAST_RUN_KEY = 'ameyaDB:lastRun'
@@ -223,7 +221,6 @@ export function useRelay() {
                 recordingRef.current.faults = update.summary.faults
                 saveLastRun(recordingRef.current)
             }
-            if (update.raw) recordingRef.current.raw = update.raw
             redraw()
         }
 
@@ -246,19 +243,8 @@ export function useRelay() {
         wsRef.current?.send(JSON.stringify(data))
     }
 
-    function openSavedRun(saved: { run: RunHeader, frames: Frame[], summary: Summary | null, raw?: unknown }) {
-        const recording = emptyRecording(saved.run)
-        for (const frame of saved.frames) addFrame(recording, frame)
-        recording.summary = saved.summary
-        recording.raw = saved.raw ?? null
-        if (saved.summary) recording.faults = saved.summary.faults
-        recordingRef.current = recording
-        saveLastRun(recording)
-        setRedraws(count => count + 1)
-    }
-
     return {
-        connected, status, sendMsg, openSavedRun,
+        connected, status, sendMsg,
         recording: recordingRef.current,
     }
 }

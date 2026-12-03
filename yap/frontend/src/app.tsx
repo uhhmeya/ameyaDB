@@ -5,12 +5,12 @@ import Run from './pages/run.tsx'
 import Debug from './pages/debug.tsx'
 
 function App() {
-    const { connected, status, recording, sendMsg, openSavedRun } = useRelay()
+    const { connected, status, recording, sendMsg } = useRelay()
 
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<Landing connected={connected} openSavedRun={openSavedRun} />} />
+                <Route path="/" element={<Landing connected={connected} />} />
                 <Route path="/run" element={<Run connected={connected} sendMsg={sendMsg} status={status} />} />
                 <Route path="/debug" element={<Debug recording={recording} status={status} />} />
             </Routes>
