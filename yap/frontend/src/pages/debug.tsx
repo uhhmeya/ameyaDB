@@ -57,7 +57,6 @@ function Debug({ recording, status }: DebugProps) {
 
                 {writes && (
                     <section className="panel">
-                        <h2>where the time of a write goes</h2>
                         <LatencyBars writes={writes} />
                     </section>
                 )}

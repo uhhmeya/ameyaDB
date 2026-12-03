@@ -26,6 +26,7 @@ IDK = 13
 
 HEALTHY_SEC = 4
 SETTLE_SEC = 2
+MAX_WRITES_SHARE = 0.2
 RECOVER_MAX_SEC = 30
 CLIENT_TIMEOUT_SEC = 1.0
 SCOUT_EVERY_SEC = 0.025
@@ -379,7 +380,7 @@ async def read_back(node_id):
 def check(name, ok, detail):
     return {"name": name, "ok": ok, "detail": detail}
 
-def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_sec, healthy_per_sec):
+def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_writes_until, recover_sec, healthy_per_sec):
 
     two_leaders = checks.terms_with_two_leaders(checks.wins)
     two_votes = checks.double_votes(checks.votes)
@@ -471,7 +472,8 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_s
 
     return {
         "verdict": verdict, "passed": passed, "unsafe": unsafe, "checks": results, "metrics": metrics,
-        "nodes": nodes, "faults": chaos.faults, "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2)],
+        "nodes": nodes, "faults": chaos.faults,
+        "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2), round(max_writes_until, 2)],
         "outages": [[round(start, 3), round(end, 3), round(checks.overlap([(start, end)], could_have_led), 3)] for start, end in outages],
     }
 
@@ -520,6 +522,16 @@ async def run_one(run):
     await asyncio.sleep(SETTLE_SEC)
     measured_until = checks.now()
 
+    # no faults: the clients the warmup ramped up keep it taking as many writes as it can for a fifth of the fault time
+    phase = "max writes"
+    if is_cluster_up:
+        await asyncio.sleep(run["seconds"] * MAX_WRITES_SHARE)
+
+    phase = "heal"
+    await chaos.heal()
+    max_writes_until = checks.now()
+    await wait_until(lambda: not any(chaos.is_busy(n) for n in range(NUM_NODES)), 40)
+
     phase = "drain"
     is_test_over = True
     await asyncio.gather(*clients)
@@ -530,7 +542,7 @@ async def run_one(run):
     most_applied = max(answered, key=lambda node_id: nodes[node_id]["applied"], default=None)
     db = await read_back(most_applied) if most_applied is not None else None
 
-    summary = judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_sec, healthy_per_sec)
+    summary = judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_writes_until, recover_sec, healthy_per_sec)
 
     for watcher in watchers:
         watcher.cancel()

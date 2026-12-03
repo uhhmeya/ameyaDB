@@ -1,10 +1,10 @@
 import type { Explain, FailRow, RunHeader, Summary } from './hooks/useRelay.tsx'
-import { fmtMs, fmtMsShort, fmtPct, fmtSecs } from './charts/scale.ts'
+import { fmtMs, fmtMsShort, fmtPct, fmtSecs, fmtThousands } from './charts/scale.ts'
 
 export const PHASES: { key: string, label: string }[] = [
-    { key: 'lock', label: 'waiting for the lock' },
-    { key: 'replication', label: 'waiting for a quorum' },
-    { key: 'outside', label: 'outside the leader: network, client' },
+    { key: 'lock', label: 'LOCK' },
+    { key: 'replication', label: 'QUORUM' },
+    { key: 'outside', label: 'LEADER → CLIENT' },
 ]
 
 // the causes too vague on their own: split them by what was going on (which gray failure, snapshot or log)
@@ -45,11 +45,14 @@ export function statsOf(summary: Summary): Stat[] {
         { name: 'p99 latency', value: ms(metrics.p99) },
         { name: 'max latency', value: ms(metrics.max) },
         { name: 'elections', value: String(metrics.elections ?? 0) },
-        failover?.detect_ms != null ? { name: 'failure detection', value: fmtMs(failover.detect_ms), about: `leader lost until a follower of it timed out, ${lost}` } : null,
-        failover?.delay_ms != null ? { name: 'election delay', value: fmtMs(failover.delay_ms), about: `noticed until a node that could win started an election, ${lost}` } : null,
-        failover?.election_ms != null ? { name: 'election latency', value: fmtMs(failover.election_ms), about: `that election started until a leader won, ${lost}` } : null,
+        failover?.detect_ms != null ? { name: 'failure detection latency', value: fmtMs(failover.detect_ms),
+                                        about: `the time between a leader dying and at least one node noticing, ${lost}` } : null,
+        failover?.delay_ms != null ? { name: 'election delay', value: fmtMs(failover.delay_ms),
+                                       about: `the time between at least one node noticing the death of a leader and a viable node starting an election, ${lost}` } : null,
+        failover?.election_ms != null ? { name: 'election latency', value: fmtMs(failover.election_ms),
+                                          about: `the time between a viable node starting an election and winning one, ${lost}` } : null,
         failover?.outages ? { name: 'failover', value: fmtMs(failover.back_ms), about: `leader lost until writes were acked again, ${lost}` } : null,
-        summary.verdict === 'AGREE' ? { name: 'writes processed', value: String(Math.min(...summary.nodes.map(node => node?.applied ?? 0))),
+        summary.verdict === 'AGREE' ? { name: 'writes processed', value: fmtThousands(Math.min(...summary.nodes.map(node => node?.applied ?? 0))),
                                         about: "log entries applied on all 5 nodes, incl. each new leader's no-op" } : null,
     ]
     return stats.filter((stat): stat is Stat => stat !== null)
@@ -79,7 +82,7 @@ export function reportText(header: RunHeader, summary: Summary): string {
 
     const writes = explain.writes
     if (writes) {
-        lines.push('', `where the time of a write goes (${PHASES.map(phase => phase.label.split(':')[0]).join(' + ')})`)
+        lines.push('', `where the time of a write goes (${PHASES.map(phase => phase.label).join(' + ')})`)
         for (const band of writes.latency.bands) {
             lines.push(row(band.name, `${fmtMsShort(band.total_ms)} = ${PHASES.map(phase => fmtMsShort(band.phases[phase.key] ?? 0)).join(' + ')}`, 2))
         }

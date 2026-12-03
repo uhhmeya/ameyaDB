@@ -120,7 +120,12 @@ build_infrastructure_with_terraform() {
   echo "refreshing infrastructure..."
   NAT_GATEWAY_MAY_EXIST=1
 
-  TERRAFORM_APPLY_ARGUMENTS=(-auto-approve)
+  local my_public_ip
+  my_public_ip="$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')"
+  [[ "$my_public_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit_with_error_message "could not look up your public IP (needed to let only you reach the relay)"
+  echo "relay port 8765 open only to $my_public_ip"
+
+  TERRAFORM_APPLY_ARGUMENTS=(-auto-approve -var "relay_allowed_cidr=$my_public_ip/32")
   if [[ "$REPLACE_ALL_NODES" == 1 ]]; then
     for node_number in 0 1 2 3 4; do
       TERRAFORM_APPLY_ARGUMENTS+=("-replace=aws_instance.db_node[$node_number]")

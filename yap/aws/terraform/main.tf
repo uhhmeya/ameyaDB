@@ -39,6 +39,12 @@ resource "aws_subnet" "public" {
   tags = { Name = "ameyaDB-public" }
 }
 
+variable "relay_allowed_cidr" {
+  description = "who may reach the relay's websocket (8765). dooby.sh sets this to your current public IP on every run."
+  type        = string
+  default     = "0.0.0.0/0"
+}
+
 variable "nat_enabled" {
   type    = bool
   default = true
@@ -139,7 +145,7 @@ resource "aws_security_group" "db_nodes" {
     from_port   = 8765
     to_port     = 8765
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.relay_allowed_cidr]
   }
 
   egress {

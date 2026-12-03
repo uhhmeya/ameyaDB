@@ -31,6 +31,10 @@ export function fmtNum(value: number | null | undefined, digits = 0): string {
     return value.toLocaleString('en-US', { maximumFractionDigits: digits, useGrouping: false })
 }
 
+export function fmtThousands(value: number): string {
+    return value >= 1000 ? Math.round(value / 1000).toLocaleString('en-US') + 'k' : String(value)
+}
+
 export function fmtMs(ms: number | null | undefined): string {
     if (ms === null || ms === undefined) return 'never'
     return ms >= 10000 ? (ms / 1000).toFixed(0) + 's' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms'
@@ -46,7 +50,7 @@ export function fmtMsShort(ms: number): string {
 
 export function fmtPct(share: number | null | undefined): string {
     if (share === null || share === undefined) return '–'
-    return (share * 100).toFixed(1).replace(/\.0$/, '') + '%'
+    return (share * 100).toFixed(1) + '%'
 }
 
 export function linePath(points: [number, number][]): string {

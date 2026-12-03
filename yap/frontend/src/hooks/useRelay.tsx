@@ -110,7 +110,7 @@ export type Summary = {
     metrics: Metrics
     nodes: (NodeAtEnd | null)[]
     faults: Fault[]
-    window: [number, number, number]
+    window: number[]
     outages: [number, number, number][]
     explain?: Explain
     explain_error?: string
