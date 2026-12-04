@@ -213,6 +213,33 @@ resource "aws_instance" "db_node" {
 set -x
 exec >> /var/log/user-data.log 2>&1
 
+# Safety net, armed first so nothing below can skip it: power off 60 min after
+# every boot. Powering off from inside the OS leaves the instance "stopped" (the
+# same state dooby.sh leaves it in), so a forgotten cluster stops billing for
+# compute even if the laptop running dooby.sh sleeps, crashes or loses Wi-Fi.
+cat > /etc/systemd/system/ameyaDB-selfstop.service << 'UNIT'
+[Unit]
+Description=ameyaDB safety net: power off so a forgotten node stops billing
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff
+UNIT
+
+cat > /etc/systemd/system/ameyaDB-selfstop.timer << 'UNIT'
+[Unit]
+Description=ameyaDB safety net: power off 60 minutes after boot
+
+[Timer]
+OnBootSec=60min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now ameyaDB-selfstop.timer
+
 DEV=""
 for i in $(seq 1 60); do
   for cand in /dev/xvdf /dev/sdf /dev/nvme1n1; do
@@ -328,6 +355,9 @@ systemctl enable --now ameyaDB-build.service ameyaDB.service
 
   user_data_replace_on_change = false
 
+  # the self-stop timer's power-off leaves the node stopped, never terminated
+  instance_initiated_shutdown_behavior = "stop"
+
   root_block_device {
     volume_size = 20
     volume_type = "gp3"
@@ -371,6 +401,9 @@ resource "aws_instance" "bastion" {
   subnet_id              = aws_subnet.public.id
   key_name               = aws_key_pair.ameyaDB.key_name
   vpc_security_group_ids = [aws_security_group.db_nodes.id]
+
+  # dooby.sh arms a power-off 60 min out; it leaves the bastion stopped, never terminated
+  instance_initiated_shutdown_behavior = "stop"
 
   tags = { Name = "ameyaDB-bastion" }
 }

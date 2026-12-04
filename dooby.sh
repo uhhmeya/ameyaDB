@@ -123,8 +123,6 @@ build_infrastructure_with_terraform() {
   local my_public_ip
   my_public_ip="$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')"
   [[ "$my_public_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit_with_error_message "could not look up your public IP (needed to let only you reach the relay)"
-  echo "relay port 8765 open only to $my_public_ip"
-
   TERRAFORM_APPLY_ARGUMENTS=(-auto-approve -var "relay_allowed_cidr=$my_public_ip/32")
   if [[ "$REPLACE_ALL_NODES" == 1 ]]; then
     for node_number in 0 1 2 3 4; do
@@ -180,6 +178,11 @@ restart_bastion_machine_and_wait_until_reachable() {
     [[ "$attempt_number" == 40 ]] && { run_command_on_bastion_over_ssh true; report_failure_and_shut_everything_down "bastion sshd never came up"; }
     sleep 2
   done
+
+  # safety net: the bastion powers itself off (-> stopped) 60 min after this boot,
+  # even if this laptop sleeps or dies before the cleanup below can run
+  run_command_on_bastion_over_ssh 'sudo -n shutdown -h +60' >/dev/null 2>&1 \
+    || report_failure_and_shut_everything_down "could not arm the bastion's 60-min self-stop"
 }
 
 start_relay_on_bastion_in_background() {
@@ -201,6 +204,17 @@ wait_until_browser_is_connected_to_relay() {
 
 start_database_nodes_and_wait_until_healthy() {
   wait_for_stopping_instances_to_finish_stopping $NODE_INSTANCE_IDS
+
+  # each node powers itself off 60 min after it boots (see main.tf), so a node left
+  # running by an earlier run could power off mid-test: reboot it to restart its clock
+  local already_running_node_ids
+  already_running_node_ids="$(aws ec2 describe-instances --instance-ids $NODE_INSTANCE_IDS \
+    --query 'Reservations[].Instances[?State.Name==`running`].InstanceId' --output text | xargs)"
+  if [[ -n "$already_running_node_ids" ]]; then
+    echo "restarting nodes left running by an earlier run: $already_running_node_ids"
+    aws ec2 stop-instances --instance-ids $already_running_node_ids >/dev/null || report_failure_and_shut_everything_down "stop-instances (leftover nodes) failed"
+    aws ec2 wait instance-stopped --instance-ids $already_running_node_ids || report_failure_and_shut_everything_down "leftover nodes never stopped"
+  fi
 
   aws ec2 start-instances --instance-ids $NODE_INSTANCE_IDS >/dev/null \
     || report_failure_and_shut_everything_down "start-instances (nodes) failed — see the aws error above (VcpuLimitExceeded = vCPU quota too low)"
