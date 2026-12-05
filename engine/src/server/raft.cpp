@@ -199,7 +199,6 @@ static void set_new_deadline() {
     deadline = steady_clock::now() + milliseconds(rand_sleep_timer_ms(election_ms(), 2 * election_ms()));
 }
 
-// logging only: who this node thought it was before a message, so a change can be reported with its cause
 struct role_seen {
     xnt term;
     Raft_Role role;
@@ -377,30 +376,37 @@ void raft_init() {
     thread(STATthread).detach();
 }
 
+static constexpr auto COMMIT_WAIT = milliseconds(2000);
+
 bool onWrite(const string &k, const string &v) {
     unique_lock g(ROCK);
     this_write = {};
     this_write.locked = steady_clock::now();
 
+
     if (role != LEADER) return false;
 
-    xnt term_when_WR = curTerm;
-    xnt log_idx = append_entry(k, v, curTerm);
+    const xnt my_term = curTerm;
+    const xnt my_idx  = append_entry(k, v, my_term);
     this_write.appended = steady_clock::now();
 
     for (int node = 0; node < NUM_NODES; node++) {
-        if (node == myNodeID || sent_len[node] != log_idx - 1) continue;
+        if (node == myNodeID || sent_len[node] != my_idx - 1) continue;
         replicate(node);
         this_write.sent_now++;
     }
+
     appended.notify_one();
 
-    for (int tries = 0; tries < 40 && commit_idx < log_idx && curTerm == term_when_WR; tries++)
+    const auto give_up_at = steady_clock::now() + COMMIT_WAIT;
+    while (commit_idx < my_idx && curTerm == my_term && steady_clock::now() < give_up_at)
         committed.wait_for(g, milliseconds(50));
-
     this_write.done = steady_clock::now();
-    this_write.end = curTerm != term_when_WR ? W_STEPPED_DOWN : commit_idx >= log_idx ? W_COMMITTED : W_COMMIT_TIMEOUT;
-    return commit_idx >= log_idx && curTerm == term_when_WR;
+
+    const bool stepped_down = curTerm != my_term;
+    const bool is_committed = !stepped_down && commit_idx >= my_idx;
+    this_write.end = stepped_down ? W_STEPPED_DOWN : is_committed ? W_COMMITTED : W_COMMIT_TIMEOUT;
+    return is_committed;
 }
 
 void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_term_in_old_batch,
