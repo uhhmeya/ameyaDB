@@ -609,9 +609,9 @@ SERVER_SAYS = {
     (2, 4): "the leader could not commit it within 2 s",
     (2, 5): "the node stopped leading just before appending it",
     (2, -1): "no record from the node",
-    (3, 0): "committed after the client gave up (over 1 s)",
-    (3, 3): "the leader stepped down, and answered after 1 s",
-    (3, 4): "the leader could not commit it, and answered after 1 s",
+    (3, 0): "committed after the client gave up (over 2.5 s)",
+    (3, 3): "the leader stepped down, and answered after 2.5 s",
+    (3, 4): "the leader could not commit it, and answered after 2.5 s",
 }
 
 

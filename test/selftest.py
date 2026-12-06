@@ -629,7 +629,7 @@ def test_a_timeout_sent_to_a_dead_node_is_blamed_on_the_node_being_down():
 def test_a_timeout_the_leader_committed_later_is_too_slow_not_lost():
     run = steady_run()
     log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 0, (0, 6.001, 0.1, 0.2, 1400.0, 0.1, 2))])
-    assert failed_reasons(log, run) == {("timeout", "committed after the client gave up (over 1 s)"): 1}
+    assert failed_reasons(log, run) == {("timeout", "committed after the client gave up (over 2.5 s)"): 1}
 
 def test_an_idk_from_a_node_that_knew_no_leader_says_so():
     run = steady_run()

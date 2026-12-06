@@ -99,7 +99,7 @@ function topDuring(during: Record<string, number>, explain: Explain): string {
 }
 
 export function FailedWrites({ writes, explain }: { writes: WriteStory, explain: Explain }) {
-    const ANSWERS: Record<string, string> = { idk: '“I don’t know”', timeout: 'no answer in 1 s' }
+    const ANSWERS: Record<string, string> = { idk: '“I don’t know”', timeout: 'no answer in 2.5 s' }
     // a redirect, or a node that knew no leader, turned the write away before any leader had it: only the rest count here
     const groups: { outcome: string, rows: FailRow[], total: number }[] = []
     for (const row of writes.failed.rows.filter(row => !turnedAway(row))) {
