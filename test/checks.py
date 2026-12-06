@@ -12,7 +12,13 @@ FOLLOWER, CANDIDATE, LEADER, PRECANDIDATE = 0, 1, 2, 3
 ROLE_NAMES = ["follower", "candidate", "leader", "precandidate"]
 
 OUTAGE_MIN_SEC = 0.1
-OUTCOMES = {"ok": 0, "redirect": 1, "idk": 2, "timeout": 3}
+# what the client heard back: WRITE_WENT_THROUGH, LEADER_IS, IDK_WHO_LEADER_IS, no answer in time,
+# WRITE_DID_NOT_GO_THROUGH, IDK_IF_WRITE_WENT_THROUGH
+OUTCOMES = {"ok": 0, "redirect": 1, "no_leader": 2, "timeout": 3, "failed": 4, "unknown": 5}
+# what the node's own record says happened to the write (Write_End in the engine). -1: no record
+W_COMMITTED, W_NOT_LEADER, W_NO_LEADER, W_STEPPED_DOWN, W_COMMIT_TIMEOUT, W_LOST_BEFORE, W_OVERWRITTEN = range(7)
+# what the node that took a write later saw committed at its index, for writes it answered IDK about
+NO_FATE, FATE_OVERWRITTEN, FATE_SAME_LEADER, FATE_LATER_LEADER, FATE_HIDDEN = -1, 0, 1, 2, 3
 
 t0 = 0.0
 up = {n: False for n in range(NUM_NODES)}
@@ -33,10 +39,11 @@ acks = array("d")
 ack_nodes = array("b")
 acked = {}
 maybe = {}
-tick = {"ok": 0, "redirect": 0, "idk": 0, "timeout": 0, "served": 0, "lat": []}
-totals = {"ok": 0, "redirect": 0, "idk": 0, "timeout": 0}
+refused = {}
+tick = dict({name: 0 for name in OUTCOMES}, served=0, lat=[])
+totals = {name: 0 for name in OUTCOMES}
 
-RAW_LISTS = ("changes", "votes_in", "votes_back", "noops", "ready", "stats", "wires", "applied", "snaps", "stalls")
+RAW_LISTS = ("changes", "votes_in", "votes_back", "noops", "ready", "stats", "wires", "applied", "snaps", "stalls", "fates")
 raw = {name: [] for name in RAW_LISTS}
 change_nodes = set()
 
@@ -50,8 +57,11 @@ class WriteLog:
         self.server_end, self.sent_now = array("b"), array("b")
         self.server_t = array("d")
         self.lock_ms, self.disk_ms, self.commit_ms, self.reply_ms = array("f"), array("f"), array("f"), array("f")
+        self.fate = array("b")
         self.waiting = {}
         self.early = {}
+        self.unsure = {}
+        self.early_fates = {}
 
     def __len__(self):
         return len(self.began)
@@ -67,19 +77,29 @@ class WriteLog:
         self.sent_now.append(0)
         self.server_t.append(0.0)
         for column in (self.lock_ms, self.disk_ms, self.commit_ms, self.reply_ms): column.append(0.0)
+        self.fate.append(NO_FATE)
         server = self.early.pop((key, seq), None)
-        if server: self.fill(i, server)
+        if server: self.fill(i, key, seq, server)
         else: self.waiting[(key, seq)] = i
 
     def add_server(self, key, seq, server):
         i = self.waiting.pop((key, seq), None)
         if i is None: self.early[(key, seq)] = server
-        else: self.fill(i, server)
+        else: self.fill(i, key, seq, server)
 
-    def fill(self, i, server):
+    def fill(self, i, key, seq, server):
         end, t, lock_ms, disk_ms, commit_ms, reply_ms, sent_now = server
         self.server_end[i], self.server_t[i], self.sent_now[i] = end, t, sent_now
         self.lock_ms[i], self.disk_ms[i], self.commit_ms[i], self.reply_ms[i] = lock_ms, disk_ms, commit_ms, reply_ms
+        fate = self.early_fates.pop((key, seq), None)
+        if fate is not None: self.fate[i] = fate
+        elif end in (W_STEPPED_DOWN, W_COMMIT_TIMEOUT): self.unsure[(key, seq)] = i
+
+    def add_fate(self, key, seq, fate):
+        """what the node that took a write later saw committed at its index. a fate note can beat the write's own record"""
+        i = self.unsure.pop((key, seq), None)
+        if i is None: self.early_fates[(key, seq)] = fate
+        else: self.fate[i] = fate
 
 
 write_log = WriteLog()
@@ -88,7 +108,7 @@ write_log = WriteLog()
 def begin_run():
     global t0, write_log
     t0 = time.time()
-    for record in (stats, role_of, acked, maybe):
+    for record in (stats, role_of, acked, maybe, refused):
         record.clear()
     for record in (wins, votes, terms, marks, elections, prevotes, crowned, events, new_events, acks):
         del record[:]
@@ -105,7 +125,7 @@ def now():
 
 def next_tick():
     old = dict(tick)
-    tick.update({"ok": 0, "redirect": 0, "idk": 0, "timeout": 0, "served": 0, "lat": []})
+    tick.update(dict({name: 0 for name in OUTCOMES}, served=0, lat=[]))
     return old
 
 def take_new_events():
@@ -170,6 +190,14 @@ def on_node_msg(m):
             key, seq = parts[0], int(parts[1])
             end, t_us, lock_us, disk_us, commit_us, reply_us, sent_now = [int(word) for word in parts[2:9]]
             write_log.add_server(key, seq, (end, t_us / 1e6 - t0, lock_us / 1000, disk_us / 1000, commit_us / 1000, reply_us / 1000, sent_now))
+
+    elif kind == "fate":
+        key, seq = words[0], int(words[1])
+        idx, term, committed_term, term_then = [int(word) for word in words[2:6]]
+        fate = (FATE_HIDDEN if committed_term == 0 else FATE_OVERWRITTEN if committed_term != term
+                else FATE_SAME_LEADER if term_then == term else FATE_LATER_LEADER)
+        write_log.add_fate(key, seq, fate)
+        raw["fates"].append([round(t, 4), node, idx, term, committed_term, term_then])
 
     elif kind == "snap_read":
         raw["snaps"].append([round(t, 4), "read", node] + [int(word) for word in words[:3]])
@@ -270,8 +298,8 @@ def wrote(key, seq, outcome, began, ended, node):
         tick["served"] += 1
         acked.setdefault(key, array("q")).append(seq)
 
-    elif outcome != "redirect":
-        maybe.setdefault(key, set()).add(seq)
+    else:
+        remember_unacked(key, seq, outcome)
 
 def probed(key, seq, outcome, began, ended, node):
     write_log.add_client(1, key, seq, outcome, began - t0, ended - t0, node)
@@ -280,12 +308,19 @@ def probed(key, seq, outcome, began, ended, node):
         ack_nodes.append(node)
         tick["served"] += 1
         acked.setdefault(key, array("q")).append(seq)
-    elif outcome != "redirect":
-        maybe.setdefault(key, set()).add(seq)
+    else:
+        remember_unacked(key, seq, outcome)
+
+def remember_unacked(key, seq, outcome):
+    """no answer or IDK: the write may still land. any other answer promised it never will"""
+    if outcome in ("timeout", "unknown"): maybe.setdefault(key, set()).add(seq)
+    else: refused.setdefault(key, set()).add(seq)
 
 def turned_away(outcome, server_end):
-    """the node answered without the write going into any log: a follower named the leader, or it knew no leader"""
-    return outcome == 1 or (outcome == 2 and server_end in (2, 5))
+    """the node answered without the write going into any log: a follower named the leader, it knew no leader,
+    or it stopped leading just before appending"""
+    return (outcome in (OUTCOMES["redirect"], OUTCOMES["no_leader"])
+            or (outcome == OUTCOMES["failed"] and server_end == W_LOST_BEFORE))
 
 def client_writes(log, start, end):
     """client writes sent between start and end: how many got each answer, how many were turned away before any log
@@ -378,7 +413,7 @@ def judge(nodes, conflicts):
     if any(node["log_idx"] != node["applied"] for node in nodes): return "LAGGING"
     return "AGREE"
 
-def judge_key(read, acked, maybe):
+def judge_key(read, acked, maybe, refused=frozenset()):
     if read is None: return "lost" if acked else "ok"
     if not read.isdigit(): return "phantom"
 
@@ -386,4 +421,5 @@ def judge_key(read, acked, maybe):
     if acked and seq == acked[-1]: return "ok"
     if seq in maybe: return "ok"
     if seq in acked: return "lost"
+    if seq in refused: return "broken promise"
     return "phantom"

@@ -8,7 +8,7 @@ string apply_r(const string& k);
 
 bool am_i_leader();
 int  who_is_leader();
-bool onWrite(const string& k, const string& v);
+int  onWrite(const string& k, const string& v);
 void onVReq(int c_ID, xnt c_Term, xnt c_LogIDX, xnt c_LogTERM);
 void onVRes(int c_ID, xnt c_Term, bool was_vote_granted);
 void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_term_in_old_batch, xnt leader_commit,
@@ -94,15 +94,22 @@ bool handle_write(int client_fd) {
 
     if (!am_i_leader()) {
         int leader_id = who_is_leader();
-        bool replied = leader_id == NO_LEADER ? reply(client_fd, IDK, -1) : reply(client_fd, I_AM_NOT_LEADER, leader_id);
+        bool replied = leader_id == NO_LEADER ? reply(client_fd, IDK_WHO_LEADER_IS, NO_LEADER) : reply(client_fd, LEADER_IS, leader_id);
         log_write(kv->first, kv->second, leader_id == NO_LEADER ? W_NO_LEADER : W_NOT_LEADER, arrived_us,
                   us_between(arrived, steady_clock::now()), 0, 0, 0, 0, replied);
         return replied;
     }
 
     auto [k, v] = *kv;
-    bool ok = onWrite(k, v);
-    bool replied = ok ? reply(client_fd, I_AM_LEADER, myNodeID) : reply(client_fd, IDK, -1);
+    const int end = onWrite(k, v);
+
+    // never send the client back here after a failure: as leader, this node just couldn't commit the write
+    int leader_id = who_is_leader();
+    if (leader_id == myNodeID) leader_id = NO_LEADER;
+    const Status status = end == W_COMMITTED ? WRITE_WENT_THROUGH
+                        : end == W_LOST_BEFORE || end == W_OVERWRITTEN ? WRITE_DID_NOT_GO_THROUGH
+                        : IDK_IF_WRITE_WENT_THROUGH;
+    bool replied = reply(client_fd, status, status == WRITE_WENT_THROUGH ? myNodeID : leader_id);
 
     const write_trace &w = this_write;
     const bool appended = w.appended != steady_clock::time_point{};

@@ -11,9 +11,11 @@ import traceback
 
 import checks
 from checks import NUM_NODES, MAJORITY, FOLLOWER, CANDIDATE, LEADER
+from checks import (W_COMMITTED, W_NOT_LEADER, W_NO_LEADER, W_STEPPED_DOWN, W_COMMIT_TIMEOUT, W_LOST_BEFORE, W_OVERWRITTEN,
+                    FATE_OVERWRITTEN, FATE_SAME_LEADER, FATE_LATER_LEADER)
 
 RAW_KEYS = ("acks", "ack_nodes", "changes", "elections", "prevotes", "leaders", "votes_in", "votes_back", "noops", "ready",
-            "stats", "wires", "applied", "snaps", "stalls")
+            "stats", "wires", "applied", "snaps", "stalls", "fates")
 
 WORKING_SEC = checks.OUTAGE_MIN_SEC
 EPS = 1e-6
@@ -546,7 +548,8 @@ def explain(raw, log=None, healthy_per_sec=0.0):
         },
         "failover": failover(described),
         "votes": refused_votes(raw, window),
-        "writes": explain_writes(log, model, segments, window, healthy_per_sec, oos, spans) if log is not None else None,
+        "writes": explain_writes(log, model, segments, window, healthy_per_sec, oos, spans, raw.get("client_timeout", 1.0))
+                  if log is not None else None,
     }
 
 
@@ -600,25 +603,38 @@ def refused_votes(raw, window):
 
 
 PHASES = ("lock", "disk", "replication", "reply", "outside")
-OUTCOME_NAMES = {1: "redirect", 2: "idk", 3: "timeout"}
+OUTCOME_NAMES = {code: name for name, code in checks.OUTCOMES.items()}
+# what the node's own record says happened, by (what the client heard, how the write ended on the node)
 SERVER_SAYS = {
-    (1, 1): "sent to a follower, it named the leader",
-    (1, -1): "sent to a follower, it named the leader",
-    (2, 2): "the node knew no leader",
-    (2, 3): "the leader stepped down while the write waited",
-    (2, 4): "the leader could not commit it within 2 s",
-    (2, 5): "the node stopped leading just before appending it",
-    (2, -1): "no record from the node",
-    (3, 0): "committed after the client gave up (over 2.5 s)",
-    (3, 3): "the leader stepped down, and answered after 2.5 s",
-    (3, 4): "the leader could not commit it, and answered after 2.5 s",
+    ("redirect", W_NOT_LEADER): "a follower named the leader",
+    ("no_leader", W_NO_LEADER): "a follower that knew no leader",
+    ("failed", W_LOST_BEFORE): "the node stopped leading just before appending it",
+    ("failed", W_OVERWRITTEN): "a newer leader's entry got committed at its index",
+    ("unknown", W_STEPPED_DOWN): "the leader stepped down while it waited for a majority",
+    ("unknown", W_COMMIT_TIMEOUT): "the leader got no majority within 2 s",
+    ("timeout", W_COMMITTED): "committed, but the ACK came too late",
+    ("timeout", W_OVERWRITTEN): "overwritten by a newer leader, and the answer came too late",
+    ("timeout", W_STEPPED_DOWN): "the leader stepped down, and its IDK came too late",
+    ("timeout", W_COMMIT_TIMEOUT): "no majority within 2 s, and the IDK came too late",
+    ("timeout", W_LOST_BEFORE): "the node stopped leading just before appending it, and said so too late",
 }
 
 
 def failure_reason(model, outcome, server_end, node, began):
-    if outcome == 3 and server_end == -1:
-        return "node was down or frozen" if 0 <= node < NUM_NODES and not model.up(node, began) else "no answer and no record from the node"
-    return SERVER_SAYS.get((outcome, server_end), "answered after the client gave up" if outcome == 3 else "other")
+    if outcome == "timeout" and server_end == -1:
+        return "node was down or frozen" if 0 <= node < NUM_NODES and not model.up(node, began) else "no record from the node"
+    if server_end == -1: return "no record from the node"
+    return SERVER_SAYS.get((outcome, server_end), "other")
+
+
+def final_fate(outcome, server_end, fate):
+    """what finally happened to a write that got no ACK: "committed", "never" (it will never commit), or "unknown" """
+    if server_end == W_COMMITTED: return "committed"
+    if server_end in (W_NOT_LEADER, W_NO_LEADER, W_LOST_BEFORE, W_OVERWRITTEN): return "never"
+    if outcome in ("redirect", "no_leader", "failed"): return "never"
+    if fate in (FATE_SAME_LEADER, FATE_LATER_LEADER): return "committed"
+    if fate == FATE_OVERWRITTEN: return "never"
+    return "unknown"
 
 
 def cause_at(segments, starts, t):
@@ -641,9 +657,9 @@ def situation(model, leader, t, sent_now):
     return tags or ["nothing unusual"]
 
 
-def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader=()):
-    """why client writes failed, where the time of acked ones went, and how much throughput the faults cost.
-    no_leader: the spans when no leader was possible"""
+def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader=(), client_timeout=2.5):
+    """why client writes failed and what finally happened to them, where the time of acked ones went, and how much
+    throughput the faults cost. no_leader: the spans when no leader was possible"""
     w0, w1 = window[0], window[2]
     starts = [segment[0] for segment in segments]
     span_starts = [span[0] for span in no_leader]
@@ -657,10 +673,13 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
     for i in range(len(log)):
         if log.kind[i] != 0 or log.outcome[i] == 0 or not w0 <= log.began[i] <= w1: continue
         outcome = OUTCOME_NAMES[log.outcome[i]]
-        reason = failure_reason(model, log.outcome[i], log.server_end[i], log.node[i], log.began[i])
+        reason = failure_reason(model, outcome, log.server_end[i], log.node[i], log.began[i])
         row = failed.setdefault((outcome, reason), {"outcome": outcome, "reason": reason, "count": 0, "during": {},
-                                                    "turned_away": checks.turned_away(log.outcome[i], log.server_end[i])})
+                                                    "turned_away": checks.turned_away(log.outcome[i], log.server_end[i]),
+                                                    "committed": 0, "never": 0, "unknown": 0, "later_leader": 0})
         row["count"] += 1
+        row[final_fate(outcome, log.server_end[i], log.fate[i])] += 1
+        if log.fate[i] == FATE_LATER_LEADER: row["later_leader"] += 1
         during = during_at(log.began[i])
         row["during"][during] = row["during"].get(during, 0) + 1
 
@@ -724,7 +743,7 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
     for s0, s1, cause, tag in segments: by_cause[cause] = by_cause.get(cause, 0) + healthy_per_sec * (s1 - s0)
 
     return {
-        "failed": {"total": sum(row["count"] for row in failed.values()),
+        "failed": {"total": sum(row["count"] for row in failed.values()), "client_timeout_s": client_timeout,
                    "rows": sorted(failed.values(), key=lambda row: -row["count"])},
         "latency": {"n": len(acked), "bands": [b for b in bands if b], "slowest": slowest, "slowest_tenth": slowest_tenth},
         "throughput": {"healthy_per_sec": round(healthy_per_sec, 1), "seconds": round(seconds, 1), "expected": expected,

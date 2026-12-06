@@ -98,9 +98,33 @@ function topDuring(during: Record<string, number>, explain: Explain): string {
         .map(([key, count]) => `${causeInfo(explain, key)?.label ?? key} ${fmtPct(count / total)}`).join(', ')
 }
 
+// what the client heard back: the names of the reply bytes the engine sends (Status in globals.h)
+const ANSWERS: Record<string, string> = {
+    unknown: 'IDK IF WRITE WENT THROUGH',
+    failed: 'WRITE DID NOT GO THROUGH',
+    no_leader: 'IDK WHO LEADER IS',
+    redirect: 'LEADER IS',
+    idk: '“I don’t know”',
+}
+
+const FATE_ABOUT = 'committed: the ACK came too late, or the node that took it later saw it committed at its index. '
+    + 'never: the client was told so, or the node later saw a newer entry committed at its index. '
+    + 'unknown: no record from the node, or it restarted or got a snapshot before it could see'
+
+// what finally happened to the writes in a row, zeros left out: "7 committed, 13 never"
+function endings(row: FailRow): string {
+    const parts: [number | undefined, string][] = [[row.committed, 'committed'], [row.never, 'never'], [row.unknown, 'unknown']]
+    return parts.filter(([count]) => (count ?? 0) > 0).map(([count, word]) => `${fmtNum(count ?? 0)} ${word}`).join(', ') || '–'
+}
+
 export function FailedWrites({ writes, explain }: { writes: WriteStory, explain: Explain }) {
-    const ANSWERS: Record<string, string> = { idk: '“I don’t know”', timeout: 'no answer in 2.5 s' }
-    // a redirect, or a node that knew no leader, turned the write away before any leader had it: only the rest count here
+    const timeoutS = writes.failed.client_timeout_s ?? 1
+    const answer = (outcome: string) => outcome === 'timeout' ? `TIMEOUT: no answer in ${timeoutS} s` : ANSWERS[outcome] ?? outcome
+    // LEADER IS, IDK WHO LEADER IS, or a node that stopped leading just before appending turned the write away before
+    // any log had it: those only get a line under the table
+    const away: Record<string, number> = {}
+    for (const row of writes.failed.rows.filter(turnedAway)) away[row.outcome] = (away[row.outcome] ?? 0) + row.count
+
     const groups: { outcome: string, rows: FailRow[], total: number }[] = []
     for (const row of writes.failed.rows.filter(row => !turnedAway(row))) {
         let group = groups.find(found => found.outcome === row.outcome)
@@ -109,26 +133,48 @@ export function FailedWrites({ writes, explain }: { writes: WriteStory, explain:
         group.total += row.count
     }
     groups.sort((a, b) => b.total - a.total)
-    if (groups.length === 0) return <p className="quiet">every write sent to a leader was acked</p>
+    const kept = groups.flatMap(group => group.rows)
+    const hasFates = kept.some(row => row.committed !== undefined)
+    const laterLeader = kept.reduce((total, row) => total + (row.later_leader ?? 0), 0)
 
     return (
-        <div className="table-scroll">
-            <table className="grid-table wide story">
-                <thead><tr><th>answer</th><th>why, from the node's own record</th><th className="num">writes</th><th>mostly while</th></tr></thead>
-                {groups.map(group => (
-                    <tbody key={group.outcome}>
-                        {group.rows.map((row, i) => (
-                            <tr key={row.reason}>
-                                {i === 0 && <td rowSpan={group.rows.length}>{ANSWERS[row.outcome] ?? row.outcome}</td>}
-                                <td className="wrap">{row.reason}</td>
-                                <td className="num">{fmtNum(row.count)}</td>
-                                <td className="wrap">{topDuring(row.during, explain)}</td>
+        <>
+            {groups.length === 0 ? <p className="quiet">every write sent to a leader was acked</p> : (
+                <div className="table-scroll">
+                    <table className="grid-table wide story">
+                        <thead>
+                            <tr>
+                                <th>answer</th><th>what the node's own record says</th><th className="num">writes</th>
+                                {hasFates && <th title={FATE_ABOUT}>what finally happened</th>}
+                                <th>mostly while</th>
                             </tr>
+                        </thead>
+                        {groups.map(group => (
+                            <tbody key={group.outcome}>
+                                {group.rows.map((row, i) => (
+                                    <tr key={row.reason}>
+                                        {i === 0 && <td rowSpan={group.rows.length}>{answer(row.outcome)}</td>}
+                                        <td className="wrap">{row.reason}</td>
+                                        <td className="num">{fmtNum(row.count)}</td>
+                                        {hasFates && <td>{endings(row)}</td>}
+                                        <td className="wrap">{topDuring(row.during, explain)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
                         ))}
-                    </tbody>
-                ))}
-            </table>
-        </div>
+                    </table>
+                </div>
+            )}
+            {(hasFates || Object.keys(away).length > 0) && (
+                <p className="legend votes">
+                    {hasFates && <span><b>{fmtNum(laterLeader)}</b> committed by a leader of a later term, not the leader that took them</span>}
+                    {Object.keys(away).length > 0 && <span>turned away before any log took them:</span>}
+                    {Object.entries(away).sort((a, b) => b[1] - a[1]).map(([outcome, count]) => (
+                        <span key={outcome}><b>{fmtNum(count)}</b> {ANSWERS[outcome] ?? outcome}</span>
+                    ))}
+                </p>
+            )}
+        </>
     )
 }
 

@@ -38,7 +38,9 @@ export type Frame = {
     nodes: NodeNow[]
     ok: number
     redirect: number
-    idk: number
+    no_leader: number
+    failed: number
+    unknown: number
     timeout: number
     p50: number | null
     p99: number | null
@@ -79,14 +81,16 @@ export type NodeAtEnd = {
 export type CauseRow = { key: string, label: string, group: string, fix: string, seconds: number, outages: number, longest: number }
 export type ClassRow = { key: string, label: string, about: string, count: number, won: number }
 export type OutageRow = { t0: number, t1: number, opener: string, by: Record<string, number> }
-export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number>, turned_away?: boolean }
+// committed / never / unknown: what finally happened to the writes in the row (runs saved before that existed lack them)
+export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number>, turned_away?: boolean,
+                        committed?: number, never?: number, unknown?: number, later_leader?: number }
 export type Band = { name: string, n: number, lo_ms: number, hi_ms: number, total_ms: number, phases: Record<string, number> }
 export type Situation = { tag: string, slow: number, all: number }
 
 export type SlowPart = { n: number, threshold_ms: number | null, dominant: Record<string, number>, during: Situation[] }
 
 export type WriteStory = {
-    failed: { total: number, rows: FailRow[] }
+    failed: { total: number, rows: FailRow[], client_timeout_s?: number }
     latency: { n: number, bands: Band[], slowest: SlowPart, slowest_tenth?: SlowPart }
     throughput: { healthy_per_sec: number, seconds: number, expected: number, acked: number, lost_in_outages: number, lost_while_serving: number, by_cause: Record<string, number> }
 }

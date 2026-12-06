@@ -20,9 +20,14 @@ NUM_NODES = 5
 CLIENT_PORT = 7000
 OP_WR = 1
 OP_RD = 2
-I_AM_LEADER = 11
-I_AM_NOT_LEADER = 12
-IDK = 13
+# the first byte of every reply to a write: Status in the engine's globals.h
+WRITE_WENT_THROUGH = 11
+LEADER_IS = 12
+IDK_WHO_LEADER_IS = 13
+WRITE_DID_NOT_GO_THROUGH = 14
+IDK_IF_WRITE_WENT_THROUGH = 15
+ANSWERS = {WRITE_WENT_THROUGH: "ok", LEADER_IS: "redirect", IDK_WHO_LEADER_IS: "no_leader",
+           WRITE_DID_NOT_GO_THROUGH: "failed", IDK_IF_WRITE_WENT_THROUGH: "unknown"}
 
 HEALTHY_SEC = 4
 SETTLE_SEC = 2
@@ -159,21 +164,14 @@ async def run_client(client_num, rng, keys):
                     guess_node = rng.randrange(NUM_NODES)
                     break
 
-                leader_status = reply[0]
+                answer = ANSWERS.get(reply[0], "unknown")
+                checks.wrote(key, wr_num, answer, began, time.time(), guess_node)
+                if answer == "ok": continue
 
-                if leader_status == I_AM_LEADER:
-                    checks.wrote(key, wr_num, "ok", began, time.time(), guess_node)
-
-                elif leader_status == I_AM_NOT_LEADER:
-                    checks.wrote(key, wr_num, "redirect", began, time.time(), guess_node)
-                    leader_id = struct.unpack_from("<i", reply, 1)[0]
-                    guess_node = leader_id if 0 <= leader_id < NUM_NODES else rng.randrange(NUM_NODES)
-                    break
-
-                else:
-                    checks.wrote(key, wr_num, "idk", began, time.time(), guess_node)
-                    guess_node = rng.randrange(NUM_NODES)
-                    break
+                # every other answer names the leader when the node knows one
+                leader_id = struct.unpack_from("<i", reply, 1)[0]
+                guess_node = leader_id if 0 <= leader_id < NUM_NODES else rng.randrange(NUM_NODES)
+                break
 
         except (OSError, asyncio.TimeoutError):
             guess_node = rng.randrange(NUM_NODES)
@@ -208,9 +206,7 @@ async def run_scout(node_id):
                     checks.probed(key, wr_num, "timeout", began, time.time(), node_id)
                     break
 
-                if reply[0] == I_AM_LEADER: checks.probed(key, wr_num, "ok", began, time.time(), node_id)
-                elif reply[0] == IDK: checks.probed(key, wr_num, "idk", began, time.time(), node_id)
-                else: checks.probed(key, wr_num, "redirect", began, time.time(), node_id)
+                checks.probed(key, wr_num, ANSWERS.get(reply[0], "unknown"), began, time.time(), node_id)
                 await asyncio.sleep(SCOUT_EVERY_SEC)
 
         except (OSError, asyncio.TimeoutError):
@@ -238,7 +234,8 @@ def make_frame():
 
     return {
         "t": round(checks.now(), 2), "phase": phase, "clients": clients_wanted, "nodes": nodes,
-        "ok": counts["ok"], "redirect": counts["redirect"], "idk": counts["idk"], "timeout": counts["timeout"],
+        "ok": counts["ok"], "redirect": counts["redirect"], "no_leader": counts["no_leader"], "failed": counts["failed"],
+        "unknown": counts["unknown"], "timeout": counts["timeout"],
         "p50": checks.pct(lat, 0.5), "p99": checks.pct(lat, 0.99), "max": lat[-1] if lat else None,
         "served": counts["served"], "viable": chaos.viable_now(), "links": chaos.link_codes(),
         "ev": checks.take_new_events(), "fx": [dict(fault) for fault in chaos.take_changed()],
@@ -344,7 +341,7 @@ async def check_agreement():
     return nodes
 
 async def read_back(node_id):
-    keys = sorted(set(checks.acked) | set(checks.maybe))
+    keys = sorted(set(checks.acked) | set(checks.maybe) | set(checks.refused))
     db = {}
     try:
         conn = asyncio.open_connection(guess(node_id), CLIENT_PORT)
@@ -377,11 +374,12 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
     last_term = max([term for node_id, term in checks.terms], default=0)
     from_nowhere = checks.terms_from_nowhere(checks.first_term(), last_term, len(checks.elections), restarts)
 
-    lost, phantoms = [], []
+    lost, phantoms, broken = [], [], []
     for key in sorted(db or {}):
-        fate = checks.judge_key(db[key], checks.acked.get(key, []), checks.maybe.get(key, set()))
+        fate = checks.judge_key(db[key], checks.acked.get(key, []), checks.maybe.get(key, set()), checks.refused.get(key, set()))
         if fate == "lost": lost.append(key)
         if fate == "phantom": phantoms.append(key)
+        if fate == "broken promise": broken.append(key)
 
     results = [
         check("one leader per term", not two_leaders,
@@ -401,11 +399,15 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
         check("no value out of thin air", None if db is None else not phantoms,
               "could not read the db back" if db is None else
               f"{len(phantoms)} keys hold a value nobody could have written, e.g. {phantoms[:3]}" if phantoms else "every value traces back to a write"),
+        check("refused writes stayed out", None if db is None else not broken,
+              "could not read the db back" if db is None else
+              f"{len(broken)} keys hold a write the client was told would never commit, e.g. {broken[:3]}" if broken
+              else "no write answered LEADER IS, IDK WHO LEADER IS or WRITE DID NOT GO THROUGH ever landed"),
         check("nodes agree at the end", verdict == "AGREE", verdict),
         check("serves writes again after the heal", recover_sec is not None,
               f"back {recover_sec}s after the heal" if recover_sec is not None else f"still down {RECOVER_MAX_SEC}s after everything was healed"),
     ]
-    unsafe = any(result["ok"] is False for result in results[:7]) or verdict == "DIVERGED"
+    unsafe = any(result["ok"] is False for result in results[:8]) or verdict == "DIVERGED"
     passed = all(result["ok"] is True for result in results)
 
     kept_up = worst_lag_ms < 100 and checks.counts["notes_lost"] == 0
@@ -418,7 +420,8 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
     crowns = [t for t, node_id, term in checks.crowned if faults_began <= t <= measured_until]
     terms_then = [term for t, node_id, term in checks.crowned if t < faults_began]
     sent, lat = checks.client_writes(checks.write_log, faults_began, measured_until)
-    # writes turned away before any log took them aren't counted: a redirect, or a node that knew no leader
+    # writes turned away before any log took them aren't counted: a redirect, a node that knew no leader, or one
+    # that stopped leading just before appending
     total = sum(sent[name] for name in checks.OUTCOMES)
     counted = total - sent["turned_away"]
 
@@ -440,7 +443,9 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
         "p99": checks.pct(lat, 0.99) and round(checks.pct(lat, 0.99), 2),
         "max": lat[-1] and round(lat[-1], 2) if lat else None,
         "redirects": sent["redirect"],
-        "idks": sent["idk"],
+        "idk_who_leader_is": sent["no_leader"],
+        "did_not_go_through": sent["failed"],
+        "idk_if_went_through": sent["unknown"],
         "timeouts": sent["timeout"],
         "recover_sec": recover_sec,
         "snaps": checks.counts["snap_sent"],
@@ -522,6 +527,7 @@ async def run_one(run):
     for watcher in watchers:
         watcher.cancel()
     raw = checks.raw_for_run([faults_began, healed_at, measured_until])
+    raw["client_timeout"] = CLIENT_TIMEOUT_SEC
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, explain.add_to, summary, raw, checks.write_log)
     frames.append(make_frame())

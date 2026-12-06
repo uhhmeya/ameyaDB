@@ -629,27 +629,101 @@ def test_a_timeout_sent_to_a_dead_node_is_blamed_on_the_node_being_down():
 def test_a_timeout_the_leader_committed_later_is_too_slow_not_lost():
     run = steady_run()
     log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 0, (0, 6.001, 0.1, 0.2, 1400.0, 0.1, 2))])
-    assert failed_reasons(log, run) == {("timeout", "committed after the client gave up (over 2.5 s)"): 1}
+    assert failed_reasons(log, run) == {("timeout", "committed, but the ACK came too late"): 1}
 
-def test_an_idk_from_a_node_that_knew_no_leader_says_so():
+def test_idk_who_leader_is_from_a_follower_says_so():
     run = steady_run()
-    log = write_log_with([(0, "c1k1", 4, "idk", 6.0, 6.001, 2, (2, 6.0005, 0.01, 0, 0, 0.02, 0))])
-    assert failed_reasons(log, run) == {("idk", "the node knew no leader"): 1}
+    log = write_log_with([(0, "c1k1", 4, "no_leader", 6.0, 6.001, 2, (checks.W_NO_LEADER, 6.0005, 0.01, 0, 0, 0.02, 0))])
+    assert failed_reasons(log, run) == {("no_leader", "a follower that knew no leader"): 1}
 
 def test_scout_failures_are_not_counted_as_failed_writes():
     run = steady_run()
-    log = write_log_with([(1, "s1k1", 4, "idk", 6.0, 6.001, 2, (2, 6.0005, 0.01, 0, 0, 0.02, 0))])
+    log = write_log_with([(1, "s1k1", 4, "no_leader", 6.0, 6.001, 2, (checks.W_NO_LEADER, 6.0005, 0.01, 0, 0, 0.02, 0))])
     assert failed_reasons(log, run) == {}
 
 def test_ack_rate_counts_each_answer_to_client_writes_sent_in_the_window():
+    server = lambda end: (end, 4.5, 0, 0, 0, 0, 0)
     log = write_log_with([(0, "c1k1", 1, "ok", 2.0, 2.004, 0, None), (0, "c1k2", 2, "ok", 3.0, 3.01, 0, None),
-                          (0, "c1k3", 3, "idk", 4.0, 4.001, 1, None), (0, "c1k4", 4, "redirect", 5.0, 5.001, 2, None),
+                          (0, "c1k3", 3, "unknown", 4.0, 4.001, 1, None), (0, "c1k4", 4, "redirect", 5.0, 5.001, 2, None),
                           (0, "c1k5", 5, "timeout", 6.0, 7.0, 3, None), (1, "s1k1", 6, "ok", 2.5, 2.501, 0, None),
                           (0, "c1k6", 7, "ok", 0.5, 0.502, 0, None), (0, "c1k7", 8, "ok", 9.5, 9.502, 0, None),
-                          (0, "c1k8", 9, "idk", 4.5, 4.501, 1, (2, 4.5, 0, 0, 0, 0, 0))])
+                          (0, "c1k8", 9, "no_leader", 4.5, 4.501, 1, server(checks.W_NO_LEADER)),
+                          (0, "c1k9", 10, "failed", 4.6, 4.601, 1, server(checks.W_LOST_BEFORE)),
+                          (0, "c1k10", 11, "failed", 4.7, 5.2, 1, server(checks.W_OVERWRITTEN))])
     sent, lat = checks.client_writes(log, 1.0, 9.0)
-    assert sent == {"ok": 2, "redirect": 1, "idk": 2, "timeout": 1, "turned_away": 2}
+    assert sent == {"ok": 2, "redirect": 1, "no_leader": 1, "timeout": 1, "failed": 2, "unknown": 1, "turned_away": 3}
     assert len(lat) == 2 and near(lat[0], 4.0, 1e-6) and near(lat[1], 10.0, 1e-6)
+
+def test_only_no_answer_or_idk_if_it_went_through_may_still_land():
+    checks.begin_run()
+    for seq, answer in enumerate(["ok", "redirect", "no_leader", "failed", "unknown", "timeout"]):
+        checks.wrote("c1k1", seq, answer, checks.t0 + 1.0, checks.t0 + 1.01, 0)
+    assert checks.maybe["c1k1"] == {4, 5} and checks.refused["c1k1"] == {1, 2, 3}
+
+def test_a_refused_write_that_landed_is_a_broken_promise():
+    assert checks.judge_key("6", acked=[3], maybe=set(), refused={6}) == "broken promise"
+    assert checks.judge_key("3", acked=[3], maybe=set(), refused={6}) == "ok"
+
+def fate_note(key, seq, idx, term, committed_term, term_then, node=2, seconds_in=9.0):
+    return note(node, "fate", f"{key} {seq} {idx} {term} {committed_term} {term_then}", seconds_in)
+
+def idk_record(seq, end=checks.W_STEPPED_DOWN, seconds_in=1.001):
+    t_us = int((checks.t0 + seconds_in) * 1e6)
+    return note(2, "writes", f"c1k5 {seq} {end} {t_us} 100 30 2000000 15 2 1", seconds_in + 0.1)
+
+def test_a_fate_note_is_joined_to_the_idk_write_it_is_about():
+    checks.begin_run()
+    checks.wrote("c1k5", 7, "unknown", checks.t0 + 1.0, checks.t0 + 3.0, 2)
+    checks.on_node_msg(idk_record(7))
+    checks.on_node_msg(fate_note("c1k5", 7, 50, 4, 4, 6))
+    assert checks.write_log.fate[0] == checks.FATE_LATER_LEADER
+    assert checks.raw["fates"][0][1:] == [2, 50, 4, 4, 6]
+
+def test_a_fate_note_that_beats_the_writes_own_record_is_still_joined():
+    checks.begin_run()
+    checks.on_node_msg(fate_note("c1k5", 7, 50, 4, 5, 5))
+    checks.on_node_msg(idk_record(7))
+    checks.wrote("c1k5", 7, "unknown", checks.t0 + 1.0, checks.t0 + 3.0, 2)
+    checks.wrote("c1k5", 8, "unknown", checks.t0 + 3.1, checks.t0 + 5.0, 2)
+    checks.on_node_msg(fate_note("c1k5", 8, 51, 4, 0, 5))
+    checks.on_node_msg(idk_record(8, checks.W_COMMIT_TIMEOUT, 3.101))
+    assert list(checks.write_log.fate) == [checks.FATE_OVERWRITTEN, checks.FATE_HIDDEN]
+
+def test_a_write_committed_by_the_leader_that_took_it_is_told_apart_from_a_later_leader():
+    checks.begin_run()
+    checks.wrote("c1k5", 7, "unknown", checks.t0 + 1.0, checks.t0 + 3.0, 2)
+    checks.on_node_msg(idk_record(7, checks.W_COMMIT_TIMEOUT))
+    checks.on_node_msg(fate_note("c1k5", 7, 50, 4, 4, 4))
+    assert checks.write_log.fate[0] == checks.FATE_SAME_LEADER
+
+def test_the_table_counts_what_finally_happened_to_each_unacked_write():
+    run = steady_run()
+    server = lambda end: (end, 6.0, 0.1, 0.1, 2000.0, 0.1, 1)
+    log = write_log_with([(0, "c1k1", 1, "unknown", 6.0, 8.0, 2, server(checks.W_STEPPED_DOWN)),
+                          (0, "c1k2", 2, "unknown", 6.1, 8.1, 2, server(checks.W_STEPPED_DOWN)),
+                          (0, "c1k3", 3, "unknown", 6.2, 8.2, 2, server(checks.W_COMMIT_TIMEOUT)),
+                          (0, "c1k4", 4, "failed", 6.3, 6.9, 2, server(checks.W_OVERWRITTEN)),
+                          (0, "c1k5", 5, "timeout", 6.4, 8.9, 2, server(checks.W_COMMITTED)),
+                          (0, "c1k6", 6, "timeout", 6.5, 9.0, 3, None)])
+    log.add_fate("c1k1", 1, checks.FATE_LATER_LEADER)
+    log.add_fate("c1k2", 2, checks.FATE_OVERWRITTEN)
+    result = explain.explain_writes(log, explain.Model(run.raw), [], run.raw["window"], 100.0, 0.0)
+    rows = {(row["outcome"], row["reason"]): (row["count"], row["committed"], row["never"], row["unknown"], row["later_leader"])
+            for row in result["failed"]["rows"]}
+    assert rows == {
+        ("unknown", "the leader stepped down while it waited for a majority"): (2, 1, 1, 0, 1),
+        ("unknown", "the leader got no majority within 2 s"): (1, 0, 0, 1, 0),
+        ("failed", "a newer leader's entry got committed at its index"): (1, 0, 1, 0, 0),
+        ("timeout", "committed, but the ACK came too late"): (1, 1, 0, 0, 0),
+        ("timeout", "no record from the node"): (1, 0, 0, 1, 0),
+    }
+    assert result["failed"]["client_timeout_s"] == 2.5
+
+def test_the_table_says_which_client_timeout_the_run_used():
+    run = steady_run()
+    run.raw["client_timeout"] = 1.0
+    log = write_log_with([(0, "c1k1", 1, "timeout", 6.0, 7.0, 3, None)])
+    assert explain.explain(run.raw, log, 100.0)["writes"]["failed"]["client_timeout_s"] == 1.0
 
 def latency_log(slow_commit_ms=40.0, n=200, began=2.0):
     rows = []

@@ -49,10 +49,15 @@ enum Op {
     AERES          = 7,
     SNAP           = 8,
 };
+// the first byte of the reply to a client write. the 4 bytes after it name a node, or are -1
 enum Status : uint8_t {
-    I_AM_LEADER     = 11,
-    I_AM_NOT_LEADER = 12,
-    IDK             = 13,
+    WRITE_WENT_THROUGH        = 11,  // committed: it's on a majority, so no crash or election can undo it
+    LEADER_IS                 = 12,  // not taken: I'm not the leader, the node named after this byte is
+    IDK_WHO_LEADER_IS         = 13,  // not taken: I'm not the leader and I don't know who is
+    WRITE_DID_NOT_GO_THROUGH  = 14,  // never will: I stopped leading before it went into my log, or a newer leader's
+                                     // entry got committed at its index. names the leader if I know one
+    IDK_IF_WRITE_WENT_THROUGH = 15,  // it's in my log, but nothing was committed at its index yet when I stepped down
+                                     // or gave up waiting: a later leader may commit it, or overwrite it
 };
 
 inline constexpr int NO_LEADER = -1;
@@ -115,7 +120,7 @@ string rcv_stat();
 int get_flag(const string& name, int fallback);
 void disk_stall();
 
-// what one client write went through on this node. only read by the dashboard's logging, never by raft
+// how one client write ended on this node: picks the reply, and goes in the write's record for the dashboard
 enum Write_End {
     W_COMMITTED      = 0,
     W_NOT_LEADER     = 1,
@@ -123,6 +128,7 @@ enum Write_End {
     W_STEPPED_DOWN   = 3,
     W_COMMIT_TIMEOUT = 4,
     W_LOST_BEFORE    = 5,
+    W_OVERWRITTEN    = 6,
 };
 struct write_trace {
     steady_clock::time_point locked{};
