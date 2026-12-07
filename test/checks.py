@@ -58,6 +58,8 @@ class WriteLog:
         self.server_t = array("d")
         self.lock_ms, self.disk_ms, self.commit_ms, self.reply_ms = array("f"), array("f"), array("f"), array("f")
         self.fate = array("b")
+        # for the writes a later term committed: (log index, the write's term, the node's term when it found out)
+        self.fate_entry = {}
         self.waiting = {}
         self.early = {}
         self.unsure = {}
@@ -91,15 +93,20 @@ class WriteLog:
         end, t, lock_ms, disk_ms, commit_ms, reply_ms, sent_now = server
         self.server_end[i], self.server_t[i], self.sent_now[i] = end, t, sent_now
         self.lock_ms[i], self.disk_ms[i], self.commit_ms[i], self.reply_ms[i] = lock_ms, disk_ms, commit_ms, reply_ms
-        fate = self.early_fates.pop((key, seq), None)
-        if fate is not None: self.fate[i] = fate
+        early = self.early_fates.pop((key, seq), None)
+        if early is not None: self.set_fate(i, *early)
         elif end in (W_STEPPED_DOWN, W_COMMIT_TIMEOUT): self.unsure[(key, seq)] = i
 
-    def add_fate(self, key, seq, fate):
-        """what the node that took a write later saw committed at its index. a fate note can beat the write's own record"""
+    def add_fate(self, key, seq, fate, entry=None):
+        """what the node that took a write later saw committed at its index. a fate note can beat the write's own record.
+        entry: (log index, the write's term, the node's term when it found out)"""
         i = self.unsure.pop((key, seq), None)
-        if i is None: self.early_fates[(key, seq)] = fate
-        else: self.fate[i] = fate
+        if i is None: self.early_fates[(key, seq)] = (fate, entry)
+        else: self.set_fate(i, fate, entry)
+
+    def set_fate(self, i, fate, entry):
+        self.fate[i] = fate
+        if entry is not None and fate == FATE_LATER_LEADER: self.fate_entry[i] = entry
 
 
 write_log = WriteLog()
@@ -196,7 +203,7 @@ def on_node_msg(m):
         idx, term, committed_term, term_then = [int(word) for word in words[2:6]]
         fate = (FATE_HIDDEN if committed_term == 0 else FATE_OVERWRITTEN if committed_term != term
                 else FATE_SAME_LEADER if term_then == term else FATE_LATER_LEADER)
-        write_log.add_fate(key, seq, fate)
+        write_log.add_fate(key, seq, fate, (idx, term, term_then))
         raw["fates"].append([round(t, 4), node, idx, term, committed_term, term_then])
 
     elif kind == "snap_read":

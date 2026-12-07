@@ -84,13 +84,18 @@ export type OutageRow = { t0: number, t1: number, opener: string, by: Record<str
 // committed / never / unknown: what finally happened to the writes in the row (runs saved before that existed lack them)
 export type FailRow = { outcome: string, reason: string, count: number, during: Record<string, number>, turned_away?: boolean,
                         committed?: number, never?: number, unknown?: number, later_leader?: number }
+// pending writes a leader of a newer term committed, by how they got there, and the leaders behind that edge case
+export type LaterLeader = {
+    total: number, had_it: number, rescued: number, unclear: number
+    leaders: { won: number, lost_before_noop: number, rescuers: number, noop_p50_ms: number | null, noop_p99_ms: number | null }
+}
 export type Band = { name: string, n: number, lo_ms: number, hi_ms: number, total_ms: number, phases: Record<string, number> }
 export type Situation = { tag: string, slow: number, all: number }
 
 export type SlowPart = { n: number, threshold_ms: number | null, dominant: Record<string, number>, during: Situation[] }
 
 export type WriteStory = {
-    failed: { total: number, rows: FailRow[], client_timeout_s?: number }
+    failed: { total: number, rows: FailRow[], client_timeout_s?: number, later_leader?: LaterLeader }
     latency: { n: number, bands: Band[], slowest: SlowPart, slowest_tenth?: SlowPart }
     throughput: { healthy_per_sec: number, seconds: number, expected: number, acked: number, lost_in_outages: number, lost_while_serving: number, by_cause: Record<string, number> }
 }

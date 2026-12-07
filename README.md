@@ -20,15 +20,14 @@ during various raft edge cases
 4. Found race where crash recovery could re-order writes. Fixed it by flushing to WAL and assigning log index under one lock.
 5. Found that if you grab dirty keys when building the snap and a crash occurs, then there's a race window where a write can be applied without the key being marked dirty. (data loss)
 6. Found that terminating a process is not enough to simulate crash since the kernel cleanly closes sockets & FINs every peer. Fixed by jumping an IPTABLES chain off both INPUT & OUTPUT hooks to drop mesh traffic before the kill, destroying FIN/RST packets & Requiring the nodes to infer death from timeout – correctly simulating real crash behavior
-7. Found that delay between when a tcp wire breaks and when a node notices can cause a bug where a quick reconnect during healthy network conditions can cause a false report regarding the death of a node
+7. Found race where delay between when a tcp wire breaks and when a node notices can cause a bug where a quick reconnect during healthy network conditions can cause a false report regarding the death of a node
 8. I defined downtime in my code as sum of all intervals >= 100ms where NO client was ACK'd. I found that this is a bug since it counted time when leader election was impossible as downtime. This causes the severity of the random fault schedule to influence the AV metrics. This creates a confounding variable. I fixed this by having my test harness use the fault schedule to compute the intervals of an unrecoverable cluster.
 
-
-# Performance specifics
-HB interval is 100ms. Election timeout is 1s. Follower forces new log entries to disk before
-ACK'ing leader. An outage is more than 0.1s with no ACK to any client, counting only time when a leader
-was possible (some node up and linked both ways to 2 others). Downtime is the sum of outages.
-Availability = 1 - downtime / time a leader was possible.
+# Tricky Raft Debugging
+I thought that a minority partition leader who steps down after a cluster heals could safely tell the clients that their pending writes failed, 
+I thought that even if the minority partition leader had caused its suffix to be stored in the disk of the minority partition followers, that the majority partition leader would have those entries overriden.  
+I learned that this is not necessarily true since the majority party leader can crash after the cluster heals, but before it can send its NO-OP
+In this case, a minority partition follower can become the leader and actually have the "pending writes" from the stale leader reach quorum. 
 
 # `./dooby.sh --fresh`
 Run this every time terraform/packer/dooby is edited.

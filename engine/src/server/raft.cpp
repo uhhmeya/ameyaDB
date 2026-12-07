@@ -411,7 +411,6 @@ void raft_init() {
 
 static constexpr auto COMMIT_WAIT = milliseconds(2000);
 
-// returns how the write ended, a Write_End
 int onWrite(const string &k, const string &v) {
     unique_lock g(ROCK);
     this_write = {};

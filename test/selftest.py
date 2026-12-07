@@ -629,7 +629,7 @@ def test_a_timeout_sent_to_a_dead_node_is_blamed_on_the_node_being_down():
 def test_a_timeout_the_leader_committed_later_is_too_slow_not_lost():
     run = steady_run()
     log = write_log_with([(0, "c1k1", 4, "timeout", 6.0, 7.0, 0, (0, 6.001, 0.1, 0.2, 1400.0, 0.1, 2))])
-    assert failed_reasons(log, run) == {("timeout", "committed, but the ACK came too late"): 1}
+    assert failed_reasons(log, run) == {("timeout", "committed, ACK arrived late"): 1}
 
 def test_idk_who_leader_is_from_a_follower_says_so():
     run = steady_run()
@@ -677,7 +677,15 @@ def test_a_fate_note_is_joined_to_the_idk_write_it_is_about():
     checks.on_node_msg(idk_record(7))
     checks.on_node_msg(fate_note("c1k5", 7, 50, 4, 4, 6))
     assert checks.write_log.fate[0] == checks.FATE_LATER_LEADER
+    assert checks.write_log.fate_entry == {0: (50, 4, 6)}
     assert checks.raw["fates"][0][1:] == [2, 50, 4, 4, 6]
+
+def test_a_later_leader_fate_that_beats_the_writes_own_record_keeps_its_log_position():
+    checks.begin_run()
+    checks.on_node_msg(fate_note("c1k5", 7, 50, 4, 4, 6))
+    checks.on_node_msg(idk_record(7, checks.W_COMMIT_TIMEOUT))
+    checks.wrote("c1k5", 7, "unknown", checks.t0 + 1.0, checks.t0 + 3.0, 2)
+    assert checks.write_log.fate[0] == checks.FATE_LATER_LEADER and checks.write_log.fate_entry == {0: (50, 4, 6)}
 
 def test_a_fate_note_that_beats_the_writes_own_record_is_still_joined():
     checks.begin_run()
@@ -711,10 +719,10 @@ def test_the_table_counts_what_finally_happened_to_each_unacked_write():
     rows = {(row["outcome"], row["reason"]): (row["count"], row["committed"], row["never"], row["unknown"], row["later_leader"])
             for row in result["failed"]["rows"]}
     assert rows == {
-        ("unknown", "the leader stepped down while it waited for a majority"): (2, 1, 1, 0, 1),
-        ("unknown", "the leader got no majority within 2 s"): (1, 0, 0, 1, 0),
-        ("failed", "a newer leader's entry got committed at its index"): (1, 0, 1, 0, 0),
-        ("timeout", "committed, but the ACK came too late"): (1, 1, 0, 0, 0),
+        ("unknown", "stepped down while waiting for a majority"): (2, 1, 1, 0, 1),
+        ("unknown", "no majority within 2 s"): (1, 0, 0, 1, 0),
+        ("failed", "a newer leader's entry committed at its index"): (1, 0, 1, 0, 0),
+        ("timeout", "committed, ACK arrived late"): (1, 1, 0, 0, 0),
         ("timeout", "no record from the node"): (1, 0, 0, 1, 0),
     }
     assert result["failed"]["client_timeout_s"] == 2.5
@@ -820,6 +828,56 @@ def test_compare_ties_count_as_neither_better_nor_worse():
 def test_compare_shows_availability_and_downtime_but_not_no_majority():
     rows = {row[0]: row for row in compare.ROWS}
     assert rows["availability"][2] is False and rows["oos"][1] == "downtime (s)" and "oos_no_majority" not in rows
+
+
+def lost_noop_raw(between_noop=48, between_log=None):
+    """term 4: node0 leads and takes a write at index 50 that it can't commit. term 5: node2 wins, then is lost before
+    its no-op commits. term 6: node1, which still had index 50, wins and commits it with its no-op"""
+    raw = {name: [] for name in explain.RAW_KEYS}
+    raw["window"] = [1.0, 20.0, 20.0]
+    raw["leaders"] = [[1.0, 0, 4], [5.0, 2, 5], [7.0, 1, 6]]
+    raw["noops"] = [[1.0, 0, 4, 10], [5.0, 2, 5, between_noop], [7.0, 1, 6, 51]]
+    raw["ready"] = [[1.003, 0, 4, 10], [7.004, 1, 6, 51]]
+    if between_log:
+        raw["votes_in"] = [[4.99, 3, 2, 5, 5, 1, "ok", 40, 3] + list(between_log) + [2]]
+    return raw
+
+def test_an_entry_that_outlived_a_leader_with_a_shorter_log_lost_before_its_noop_was_rescued():
+    assert explain.Leaders(lost_noop_raw(between_noop=48)).path(50, 4, 6) == ("rescued", [5])
+
+def test_an_entry_that_outlived_a_leader_whose_log_ended_in_an_older_term_was_rescued():
+    assert explain.Leaders(lost_noop_raw(between_noop=56, between_log=(55, 3))).path(50, 4, 6) == ("rescued", [5])
+
+def test_an_entry_the_lost_leader_already_had_was_not_rescued_by_its_loss():
+    assert explain.Leaders(lost_noop_raw(between_noop=52, between_log=(51, 4))).path(50, 4, 6) == ("had_it", [])
+
+def test_a_lost_leader_with_no_vote_record_and_a_longer_log_is_unclear():
+    assert explain.Leaders(lost_noop_raw(between_noop=52)).path(50, 4, 6) == ("unclear", [])
+
+def test_an_entry_the_next_leader_committed_directly_had_no_leader_in_between():
+    raw = lost_noop_raw()
+    raw["leaders"], raw["noops"] = [raw["leaders"][0], raw["leaders"][2]], [raw["noops"][0], raw["noops"][2]]
+    assert explain.Leaders(raw).path(50, 4, 6) == ("had_it", [])
+
+def test_the_table_counts_rescued_writes_and_leaders_lost_before_their_noop():
+    raw = lost_noop_raw()
+    server = (checks.W_COMMIT_TIMEOUT, 3.0, 0.1, 0.1, 2000.0, 0.1, 1)
+    log = write_log_with([(0, "c1k1", 1, "unknown", 3.0, 5.0, 0, server), (0, "c1k2", 2, "unknown", 3.1, 5.1, 0, server)])
+    log.add_fate("c1k1", 1, checks.FATE_LATER_LEADER, (50, 4, 6))
+    log.add_fate("c1k2", 2, checks.FATE_LATER_LEADER)
+    result = explain.explain_writes(log, explain.Model(raw), [], raw["window"], 100.0, 0.0)
+    assert result["failed"]["later_leader"] == {
+        "had_it": 0, "rescued": 1, "unclear": 1, "total": 2,
+        "leaders": {"won": 3, "lost_before_noop": 1, "rescuers": 1, "noop_p50_ms": 3.0, "noop_p99_ms": 4.0}}
+
+def test_the_headline_keeps_rescued_writes_and_leaders_lost_before_their_noop():
+    raw = lost_noop_raw()
+    server = (checks.W_COMMIT_TIMEOUT, 3.0, 0.1, 0.1, 2000.0, 0.1, 1)
+    log = write_log_with([(0, "c1k1", 1, "unknown", 3.0, 5.0, 0, server)])
+    log.add_fate("c1k1", 1, checks.FATE_LATER_LEADER, (50, 4, 6))
+    raw["acks"], raw["ack_nodes"] = [1.0, 20.0], [0, 1]
+    out = explain.headline(explain.explain(raw, log, 100.0))
+    assert out["idk_rescued"] == 1 and out["leaders_lost_before_noop"] == 1
 
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_")]

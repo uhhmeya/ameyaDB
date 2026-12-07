@@ -719,6 +719,71 @@ a {
     padding-left: 1.4rem;
 }
 
+/* writes not acked: each reply is a group row, the node's reasons sit under it, numbers right-aligned */
+.story-tables {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.25rem 2.5rem;
+}
+
+.story.writes :is(th, td):not(:last-child),
+.story.later :is(th, td):not(:last-child) {
+    padding-right: 1.6rem;
+}
+
+.story td.zero {
+    color: var(--ink-3);
+}
+
+.story td.key {
+    font-weight: 600;
+}
+
+.story thead tr.spanner th {
+    padding-top: 0.45rem;
+    padding-bottom: 0.1rem;
+    border-bottom: none;
+}
+
+.story thead tr.spanner th.span {
+    text-align: center;
+    font-weight: 400;
+    color: var(--ink-3);
+}
+
+/* the rule under "eventually" stops where its last column's text does, like a booktabs cmidrule */
+.story thead tr.spanner th.span > span {
+    display: block;
+    border-bottom: 1px solid var(--ink-3);
+}
+
+.story tr.group td {
+    padding-top: 0.55rem;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+}
+
+.story tr.group .quiet {
+    font-weight: 400;
+    letter-spacing: 0;
+}
+
+.story tr.item td {
+    border-top: none;
+    padding-top: 0.12rem;
+    padding-bottom: 0.12rem;
+}
+
+.story tr.item td:first-child {
+    padding-left: 1.1rem;
+}
+
+.story tbody tr.item:last-child td {
+    padding-bottom: 0.45rem;
+}
+
 .stackbar {
     display: flex;
     min-width: 0;

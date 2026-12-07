@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import type { Explain, FailRow, SlowPart, WriteStory } from '../hooks/useRelay.tsx'
+import type { Explain, FailRow, LaterLeader, SlowPart, WriteStory } from '../hooks/useRelay.tsx'
 import { causeParts, PHASES, turnedAway } from '../report.ts'
 import { fmtMsShort, fmtNum, fmtPct, fmtSecs, fmtThousands } from './scale.ts'
 
@@ -92,36 +92,38 @@ export function ElectionsTable({ explain }: { explain: Explain }) {
     )
 }
 
-function topDuring(during: Record<string, number>, explain: Explain): string {
-    const total = Object.values(during).reduce((sum, value) => sum + value, 0)
-    return Object.entries(during).sort((a, b) => b[1] - a[1]).slice(0, 2)
-        .map(([key, count]) => `${causeInfo(explain, key)?.label ?? key} ${fmtPct(count / total)}`).join(', ')
-}
-
 // what the client heard back: the names of the reply bytes the engine sends (Status in globals.h)
 const ANSWERS: Record<string, string> = {
     unknown: 'IDK IF WRITE WENT THROUGH',
     failed: 'WRITE DID NOT GO THROUGH',
     no_leader: 'IDK WHO LEADER IS',
     redirect: 'LEADER IS',
-    idk: '“I don’t know”',
 }
 
-const FATE_ABOUT = 'committed: the ACK came too late, or the node that took it later saw it committed at its index. '
-    + 'never: the client was told so, or the node later saw a newer entry committed at its index. '
-    + 'unknown: no record from the node, or it restarted or got a snapshot before it could see'
+// what finally happened to the writes in a row (runs saved before that existed lack it)
+const EVENTUALLY: { key: 'committed' | 'never' | 'unknown', about: string }[] = [
+    { key: 'committed', about: 'the ACK came too late, or the node that took it later saw it committed at its index' },
+    { key: 'never', about: 'the client was told so, or the node later saw a newer entry committed at its index' },
+    { key: 'unknown', about: 'no record from the node, or it restarted or got a snapshot before it could see' },
+]
 
-// what finally happened to the writes in a row, zeros left out: "7 committed, 13 never"
-function endings(row: FailRow): string {
-    const parts: [number | undefined, string][] = [[row.committed, 'committed'], [row.never, 'never'], [row.unknown, 'unknown']]
-    return parts.filter(([count]) => (count ?? 0) > 0).map(([count, word]) => `${fmtNum(count ?? 0)} ${word}`).join(', ') || '–'
+// the cause most of a row's writes were sent during, and all of them for the tooltip
+function mostlyDuring(during: Record<string, number>, explain: Explain): { text: string, all: string } {
+    const total = Object.values(during).reduce((sum, value) => sum + value, 0) || 1
+    const parts = Object.entries(during).sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => `${causeInfo(explain, key)?.label ?? key} ${Math.round(100 * count / total)}%`)
+    return { text: parts[0] ?? '', all: parts.join(', ') }
+}
+
+function Count({ value, strong }: { value: number | undefined, strong?: boolean }) {
+    if (!value) return <td className="num zero">–</td>
+    return <td className={strong ? 'num key' : 'num'}>{fmtNum(value)}</td>
 }
 
 export function FailedWrites({ writes, explain }: { writes: WriteStory, explain: Explain }) {
     const timeoutS = writes.failed.client_timeout_s ?? 1
-    const answer = (outcome: string) => outcome === 'timeout' ? `TIMEOUT: no answer in ${timeoutS} s` : ANSWERS[outcome] ?? outcome
     // LEADER IS, IDK WHO LEADER IS, or a node that stopped leading just before appending turned the write away before
-    // any log had it: those only get a line under the table
+    // any log had it: those only get a line under the tables
     const away: Record<string, number> = {}
     for (const row of writes.failed.rows.filter(turnedAway)) away[row.outcome] = (away[row.outcome] ?? 0) + row.count
 
@@ -135,46 +137,109 @@ export function FailedWrites({ writes, explain }: { writes: WriteStory, explain:
     groups.sort((a, b) => b.total - a.total)
     const kept = groups.flatMap(group => group.rows)
     const hasFates = kept.some(row => row.committed !== undefined)
-    const laterLeader = kept.reduce((total, row) => total + (row.later_leader ?? 0), 0)
+    const sum = (key: 'count' | 'committed' | 'never' | 'unknown') => kept.reduce((total, row) => total + (row[key] ?? 0), 0)
+    const later = writes.failed.later_leader
+    const columns = hasFates ? 6 : 3
 
     return (
         <>
-            {groups.length === 0 ? <p className="quiet">every write sent to a leader was acked</p> : (
-                <div className="table-scroll">
-                    <table className="grid-table wide story">
-                        <thead>
-                            <tr>
-                                <th>answer</th><th>what the node's own record says</th><th className="num">writes</th>
-                                {hasFates && <th title={FATE_ABOUT}>what finally happened</th>}
-                                <th>mostly while</th>
-                            </tr>
-                        </thead>
-                        {groups.map(group => (
-                            <tbody key={group.outcome}>
-                                {group.rows.map((row, i) => (
-                                    <tr key={row.reason}>
-                                        {i === 0 && <td rowSpan={group.rows.length}>{answer(row.outcome)}</td>}
-                                        <td className="wrap">{row.reason}</td>
-                                        <td className="num">{fmtNum(row.count)}</td>
-                                        {hasFates && <td>{endings(row)}</td>}
-                                        <td className="wrap">{topDuring(row.during, explain)}</td>
+            <div className="story-tables">
+                {groups.length === 0 ? <p className="quiet">every write sent to a leader was acked</p> : (
+                    <div className="table-scroll">
+                        <table className="grid-table story writes">
+                            <thead>
+                                {hasFates && (
+                                    <tr className="spanner">
+                                        <th></th><th></th><th colSpan={3} className="span"><span>eventually</span></th><th></th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        ))}
-                    </table>
-                </div>
-            )}
-            {(hasFates || Object.keys(away).length > 0) && (
-                <p className="legend votes">
-                    {hasFates && <span><b>{fmtNum(laterLeader)}</b> committed by a leader of a later term, not the leader that took them</span>}
-                    {Object.keys(away).length > 0 && <span>turned away before any log took them:</span>}
-                    {Object.entries(away).sort((a, b) => b[1] - a[1]).map(([outcome, count]) => (
-                        <span key={outcome}><b>{fmtNum(count)}</b> {ANSWERS[outcome] ?? outcome}</span>
-                    ))}
+                                )}
+                                <tr>
+                                    <th>reply, and why from the node's record</th>
+                                    <th className="num">writes</th>
+                                    {hasFates && EVENTUALLY.map(column => <th key={column.key} className="num" title={column.about}>{column.key}</th>)}
+                                    <th>mostly during</th>
+                                </tr>
+                            </thead>
+                            {groups.map(group => (
+                                <tbody key={group.outcome}>
+                                    <tr className="group">
+                                        <td colSpan={columns}>
+                                            {group.outcome === 'timeout'
+                                                ? <>NO ANSWER <span className="quiet">within the client's {timeoutS} s</span></>
+                                                : ANSWERS[group.outcome] ?? group.outcome}
+                                        </td>
+                                    </tr>
+                                    {group.rows.map(row => {
+                                        const during = mostlyDuring(row.during, explain)
+                                        return (
+                                            <tr key={row.reason} className="item">
+                                                <td>{row.reason}</td>
+                                                <td className="num">{fmtNum(row.count)}</td>
+                                                {hasFates && EVENTUALLY.map(column => <Count key={column.key} value={row[column.key]} />)}
+                                                <td className="quiet" title={during.all}>{during.text}</td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            ))}
+                            <tfoot>
+                                <tr>
+                                    <td>all</td>
+                                    <td className="num">{fmtNum(sum('count'))}</td>
+                                    {hasFates && EVENTUALLY.map(column => <Count key={column.key} value={sum(column.key)} />)}
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                )}
+                {hasFates && later && <LaterTerm later={later} />}
+            </div>
+            {Object.keys(away).length > 0 && (
+                <p className="footnote">
+                    turned away before any log took them: {Object.entries(away).sort((a, b) => b[1] - a[1])
+                        .map(([outcome, count]) => `${fmtNum(count)} ${ANSWERS[outcome] ?? outcome}`).join(', ')}
                 </p>
             )}
         </>
+    )
+}
+
+// the minority-leader edge case: a pending write a newer term committed only because the leader in between, which
+// lacked it, was lost before its no-op committed. with the leaders behind it, so a count of 0 still says how close it came
+function LaterTerm({ later }: { later: LaterLeader }) {
+    const { leaders } = later
+    const window = leaders.noop_p50_ms === null || leaders.noop_p99_ms === null ? '–'
+        : `${fmtMsShort(leaders.noop_p50_ms)} / ${fmtMsShort(leaders.noop_p99_ms)}`
+
+    return (
+        <div className="table-scroll">
+            <table className="grid-table story later">
+                <thead><tr><th>pending writes a newer term committed</th><th className="num">{fmtNum(later.total)}</th></tr></thead>
+                <tbody>
+                    <tr className="item">
+                        <td>a later leader already had them</td>
+                        <Count value={later.had_it} />
+                    </tr>
+                    <tr className="item">
+                        <td title="the leader elected in between lacked them, so its no-op committing would have overwritten them. it was lost first, and a node that still had them led next">
+                            outlived a newer leader lost before its no-op
+                        </td>
+                        <Count value={later.rescued} strong />
+                    </tr>
+                    {later.unclear > 0 && <tr className="item"><td>the notes can't tell</td><Count value={later.unclear} /></tr>}
+                </tbody>
+                <tbody>
+                    <tr className="group"><td>LEADERS ELECTED</td><td className="num">{fmtNum(leaders.won)}</td></tr>
+                    <tr className="item"><td>lost before their no-op committed</td><Count value={leaders.lost_before_noop} /></tr>
+                    <tr className="item"><td>of those, ones an older write outlived</td><Count value={leaders.rescuers} strong /></tr>
+                    <tr className="item">
+                        <td title="how long a leader is exposed: from winning to its no-op committing on a majority">win → no-op committed, p50 / p99</td>
+                        <td className="num">{window}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     )
 }
 

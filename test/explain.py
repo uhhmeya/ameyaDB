@@ -81,6 +81,77 @@ def everyone_but(node):
     return frozenset(peer for peer in range(NUM_NODES) if peer != node)
 
 
+class Lead:
+    """one term's leader: when it won, where it put its no-op, when that no-op committed, and its log (last index,
+    last term) when it asked for votes"""
+    __slots__ = ("node", "won", "noop_idx", "ready", "cand")
+
+    def __init__(self, node, won):
+        self.node, self.won = node, won
+        self.noop_idx, self.ready, self.cand = None, None, None
+
+    def lacked(self, idx, term):
+        """True: its log had no entry of `term` at idx, so its no-op committing would have overwritten the one there.
+        False: it had that entry. None: the notes can't tell"""
+        if self.noop_idx is not None and self.noop_idx <= idx: return True
+        if self.cand is None: return None
+        last_idx, last_term = self.cand
+        if last_idx < idx or last_term < term: return True
+        if last_term == term: return False
+        return None
+
+
+class Leaders:
+    """every term's leader. finds the edge case where an old leader's uncommitted entry survives only because the newer
+    leader that lacked it was lost before its no-op committed, and a node that still had the entry led next"""
+
+    def __init__(self, raw):
+        self.by_term = {}
+        for t, node, old_term, new_term, old_role, new_role, *_ in raw.get("changes", []):
+            if new_role == LEADER and old_role != LEADER: self.won(new_term, node, t)
+        for t, node, term in raw.get("leaders", []): self.won(term, node, t)
+        for t, node, term, idx in raw.get("noops", []):
+            lead = self.won(term, node, t)
+            if lead: lead.noop_idx = idx
+        for t, node, term, idx in raw.get("ready", []):
+            lead = self.by_term.get(term)
+            if not lead or lead.node != node: continue
+            if lead.ready is None or t < lead.ready: lead.ready = t
+            if lead.noop_idx is None: lead.noop_idx = idx
+        for row in raw.get("votes_in", []):
+            if len(row) < 11 or row[5] != 1: continue
+            lead = self.by_term.get(row[3])
+            if lead and lead.node == row[2]: lead.cand = (row[9], row[10])
+
+    def won(self, term, node, t):
+        lead = self.by_term.get(term)
+        if lead is None: lead = self.by_term[term] = Lead(node, t)
+        elif lead.node != node: return None
+        lead.won = min(lead.won, t)
+        return lead
+
+    def path(self, idx, term, term_then):
+        """how an entry from `term` at log index idx came to be committed by a later term. "rescued": a leader in between
+        lacked it and was lost before its no-op committed. "had_it": no leader in between lacked it. "unclear": the
+        notes can't tell. also returns the terms of the leaders that lacked it"""
+        committer = min((later for later, lead in self.by_term.items() if later > term and lead.ready is not None
+                         and lead.noop_idx is not None and lead.noop_idx > idx), default=term_then)
+        lost = [(between, lead) for between, lead in self.by_term.items() if term < between < committer and lead.ready is None]
+        lacked = [between for between, lead in lost if lead.lacked(idx, term)]
+        if lacked: return "rescued", lacked
+        if any(lead.lacked(idx, term) is None for _, lead in lost): return "unclear", []
+        return "had_it", []
+
+    def stats(self, start, end, rescuers):
+        """the leaders that won between start and end: how many were lost before their no-op committed, how many of
+        those let an older entry survive, and how long winning to no-op committed took (the window a loss must hit)"""
+        won = [(term, lead) for term, lead in self.by_term.items() if start <= lead.won <= end]
+        ms = sorted(max(0.0, lead.ready - lead.won) * 1000 for _, lead in won if lead.ready is not None)
+        pct = lambda q: None if not ms else round(checks.pct(ms, q), 3)
+        return {"won": len(won), "lost_before_noop": sum(lead.ready is None for _, lead in won),
+                "rescuers": sum(term in rescuers for term, _ in won), "noop_p50_ms": pct(0.5), "noop_p99_ms": pct(0.99)}
+
+
 class Model:
     """what was true at any moment: who was alive, which links worked, who each node followed, who acked"""
 
@@ -141,6 +212,7 @@ class Model:
 
         self.stalls = sorted(tuple(span) for span in raw.get("stalls", []))
         for t0, t1 in self.stalls: self.breaks.update((t0, t1))
+        self.leaders = Leaders(raw)
 
     def apply(self, t, node, text):
         words = text.split()
@@ -562,6 +634,10 @@ def headline(result):
                 "longest_outage": round(max([o["t1"] - o["t0"] for o in result["outages"]], default=0), 2)})
     out.update({f"elections_{row['key']}": row["count"] for row in result["elections"]["classes"]})
     out.update({key: value for key, value in result["failover"].items() if key != "outages"})
+    later = (result.get("writes") or {}).get("failed", {}).get("later_leader")
+    if later:
+        out["idk_rescued"] = later["rescued"]
+        out["leaders_lost_before_noop"] = later["leaders"]["lost_before_noop"]
     return out
 
 
@@ -608,15 +684,15 @@ OUTCOME_NAMES = {code: name for name, code in checks.OUTCOMES.items()}
 SERVER_SAYS = {
     ("redirect", W_NOT_LEADER): "a follower named the leader",
     ("no_leader", W_NO_LEADER): "a follower that knew no leader",
-    ("failed", W_LOST_BEFORE): "the node stopped leading just before appending it",
-    ("failed", W_OVERWRITTEN): "a newer leader's entry got committed at its index",
-    ("unknown", W_STEPPED_DOWN): "the leader stepped down while it waited for a majority",
-    ("unknown", W_COMMIT_TIMEOUT): "the leader got no majority within 2 s",
-    ("timeout", W_COMMITTED): "committed, but the ACK came too late",
-    ("timeout", W_OVERWRITTEN): "overwritten by a newer leader, and the answer came too late",
-    ("timeout", W_STEPPED_DOWN): "the leader stepped down, and its IDK came too late",
-    ("timeout", W_COMMIT_TIMEOUT): "no majority within 2 s, and the IDK came too late",
-    ("timeout", W_LOST_BEFORE): "the node stopped leading just before appending it, and said so too late",
+    ("failed", W_LOST_BEFORE): "stopped leading just before appending",
+    ("failed", W_OVERWRITTEN): "a newer leader's entry committed at its index",
+    ("unknown", W_STEPPED_DOWN): "stepped down while waiting for a majority",
+    ("unknown", W_COMMIT_TIMEOUT): "no majority within 2 s",
+    ("timeout", W_COMMITTED): "committed, ACK arrived late",
+    ("timeout", W_OVERWRITTEN): "overwritten, answer arrived late",
+    ("timeout", W_STEPPED_DOWN): "stepped down, IDK arrived late",
+    ("timeout", W_COMMIT_TIMEOUT): "no majority within 2 s, IDK arrived late",
+    ("timeout", W_LOST_BEFORE): "stopped leading before appending, answered late",
 }
 
 
@@ -670,6 +746,8 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
         return cause_at(segments, starts, t)
 
     failed = {}
+    came = {"had_it": 0, "rescued": 0, "unclear": 0}
+    rescuers = set()
     for i in range(len(log)):
         if log.kind[i] != 0 or log.outcome[i] == 0 or not w0 <= log.began[i] <= w1: continue
         outcome = OUTCOME_NAMES[log.outcome[i]]
@@ -679,7 +757,12 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
                                                     "committed": 0, "never": 0, "unknown": 0, "later_leader": 0})
         row["count"] += 1
         row[final_fate(outcome, log.server_end[i], log.fate[i])] += 1
-        if log.fate[i] == FATE_LATER_LEADER: row["later_leader"] += 1
+        if log.fate[i] == FATE_LATER_LEADER:
+            row["later_leader"] += 1
+            entry = log.fate_entry.get(i)
+            path, lacked = model.leaders.path(*entry) if entry else ("unclear", [])
+            came[path] += 1
+            rescuers.update(lacked)
         during = during_at(log.began[i])
         row["during"][during] = row["during"].get(during, 0) + 1
 
@@ -744,7 +827,8 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
 
     return {
         "failed": {"total": sum(row["count"] for row in failed.values()), "client_timeout_s": client_timeout,
-                   "rows": sorted(failed.values(), key=lambda row: -row["count"])},
+                   "rows": sorted(failed.values(), key=lambda row: -row["count"]),
+                   "later_leader": dict(came, total=sum(came.values()), leaders=model.leaders.stats(w0, w1, rescuers))},
         "latency": {"n": len(acked), "bands": [b for b in bands if b], "slowest": slowest, "slowest_tenth": slowest_tenth},
         "throughput": {"healthy_per_sec": round(healthy_per_sec, 1), "seconds": round(seconds, 1), "expected": expected,
                        "acked": acked_count, "lost_in_outages": in_outages,
