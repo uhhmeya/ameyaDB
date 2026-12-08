@@ -1,0 +1,2414 @@
+{
+  "version": 4,
+  "terraform_version": "1.14.8",
+  "serial": 1652,
+  "lineage": "0fe565d3-3047-8ffb-0b1e-7655f9cfbf6d",
+  "outputs": {
+    "bastion_instance_id": {
+      "value": "i-0e6e669af96efd2b2",
+      "type": "string"
+    },
+    "bastion_ip": {
+      "value": "107.20.154.53",
+      "type": "string"
+    },
+    "node_instance_ids": {
+      "value": "i-0dee9ddfd0e075d0f i-01356398d67ae1e14 i-0a369e92e3c8cc65d i-0f4817ddd61e4eafb i-06fa7dbde74d56c1b",
+      "type": "string"
+    },
+    "node_ips": {
+      "value": [
+        "10.0.0.142",
+        "10.0.1.228",
+        "10.0.2.250",
+        "10.0.3.42",
+        "10.0.4.87"
+      ],
+      "type": [
+        "tuple",
+        [
+          "string",
+          "string",
+          "string",
+          "string",
+          "string"
+        ]
+      ]
+    }
+  },
+  "resources": [
+    {
+      "mode": "managed",
+      "type": "aws_ebs_volume",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:volume/vol-09dd8ec4950d5c5eb",
+            "availability_zone": "us-east-1a",
+            "create_time": "2026-08-25T16:58:14Z",
+            "encrypted": false,
+            "final_snapshot": false,
+            "id": "vol-09dd8ec4950d5c5eb",
+            "iops": 3000,
+            "kms_key_id": "",
+            "multi_attach_enabled": false,
+            "outpost_arn": "",
+            "size": 20,
+            "snapshot_id": "",
+            "tags": {
+              "Name": "ameyaDB-data-0"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-data-0"
+            },
+            "throughput": 125,
+            "timeouts": null,
+            "type": "gp3"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6NjAwMDAwMDAwMDAwLCJ1cGRhdGUiOjMwMDAwMDAwMDAwMH19"
+        },
+        {
+          "index_key": 1,
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:volume/vol-04fb5b0ed3be1c86e",
+            "availability_zone": "us-east-1b",
+            "create_time": "2026-08-25T16:58:14Z",
+            "encrypted": false,
+            "final_snapshot": false,
+            "id": "vol-04fb5b0ed3be1c86e",
+            "iops": 3000,
+            "kms_key_id": "",
+            "multi_attach_enabled": false,
+            "outpost_arn": "",
+            "size": 20,
+            "snapshot_id": "",
+            "tags": {
+              "Name": "ameyaDB-data-1"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-data-1"
+            },
+            "throughput": 125,
+            "timeouts": null,
+            "type": "gp3"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6NjAwMDAwMDAwMDAwLCJ1cGRhdGUiOjMwMDAwMDAwMDAwMH19"
+        },
+        {
+          "index_key": 2,
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:volume/vol-07adf0dc8a3379bdb",
+            "availability_zone": "us-east-1c",
+            "create_time": "2026-08-25T16:58:14Z",
+            "encrypted": false,
+            "final_snapshot": false,
+            "id": "vol-07adf0dc8a3379bdb",
+            "iops": 3000,
+            "kms_key_id": "",
+            "multi_attach_enabled": false,
+            "outpost_arn": "",
+            "size": 20,
+            "snapshot_id": "",
+            "tags": {
+              "Name": "ameyaDB-data-2"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-data-2"
+            },
+            "throughput": 125,
+            "timeouts": null,
+            "type": "gp3"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6NjAwMDAwMDAwMDAwLCJ1cGRhdGUiOjMwMDAwMDAwMDAwMH19"
+        },
+        {
+          "index_key": 3,
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:volume/vol-0768468806286fdad",
+            "availability_zone": "us-east-1d",
+            "create_time": "2026-08-25T16:58:14Z",
+            "encrypted": false,
+            "final_snapshot": false,
+            "id": "vol-0768468806286fdad",
+            "iops": 3000,
+            "kms_key_id": "",
+            "multi_attach_enabled": false,
+            "outpost_arn": "",
+            "size": 20,
+            "snapshot_id": "",
+            "tags": {
+              "Name": "ameyaDB-data-3"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-data-3"
+            },
+            "throughput": 125,
+            "timeouts": null,
+            "type": "gp3"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6NjAwMDAwMDAwMDAwLCJ1cGRhdGUiOjMwMDAwMDAwMDAwMH19"
+        },
+        {
+          "index_key": 4,
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:volume/vol-0998c6ce606393167",
+            "availability_zone": "us-east-1f",
+            "create_time": "2026-08-25T16:58:14Z",
+            "encrypted": false,
+            "final_snapshot": false,
+            "id": "vol-0998c6ce606393167",
+            "iops": 3000,
+            "kms_key_id": "",
+            "multi_attach_enabled": false,
+            "outpost_arn": "",
+            "size": 20,
+            "snapshot_id": "",
+            "tags": {
+              "Name": "ameyaDB-data-4"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-data-4"
+            },
+            "throughput": 125,
+            "timeouts": null,
+            "type": "gp3"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6NjAwMDAwMDAwMDAwLCJ1cGRhdGUiOjMwMDAwMDAwMDAwMH19"
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_eip",
+      "name": "bastion",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "address": null,
+            "allocation_id": "eipalloc-0cdad0d5d202cff9a",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:elastic-ip/eipalloc-0cdad0d5d202cff9a",
+            "associate_with_private_ip": null,
+            "association_id": "eipassoc-01be0891710992bed",
+            "carrier_ip": "",
+            "customer_owned_ip": "",
+            "customer_owned_ipv4_pool": "",
+            "domain": "vpc",
+            "id": "eipalloc-0cdad0d5d202cff9a",
+            "instance": "i-0e6e669af96efd2b2",
+            "ipam_pool_id": null,
+            "network_border_group": "us-east-1",
+            "network_interface": "eni-0296de99db36cd442",
+            "private_dns": "ip-10-0-100-70.ec2.internal",
+            "private_ip": "10.0.100.70",
+            "ptr_record": "",
+            "public_dns": "ec2-107-20-154-53.compute-1.amazonaws.com",
+            "public_ip": "107.20.154.53",
+            "public_ipv4_pool": "amazon",
+            "tags": {
+              "Name": "ameyaDB-bastion-eip"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-bastion-eip"
+            },
+            "timeouts": null,
+            "vpc": true
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiZGVsZXRlIjoxODAwMDAwMDAwMDAsInJlYWQiOjkwMDAwMDAwMDAwMCwidXBkYXRlIjozMDAwMDAwMDAwMDB9fQ==",
+          "dependencies": [
+            "aws_instance.bastion",
+            "aws_key_pair.ameyaDB",
+            "aws_security_group.db_nodes",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_eip",
+      "name": "nat",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 0,
+          "attributes": {
+            "address": null,
+            "allocation_id": "eipalloc-0cad1de9c7da5a437",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:elastic-ip/eipalloc-0cad1de9c7da5a437",
+            "associate_with_private_ip": null,
+            "association_id": "eipassoc-0e9d43efa3dd37238",
+            "carrier_ip": "",
+            "customer_owned_ip": "",
+            "customer_owned_ipv4_pool": "",
+            "domain": "vpc",
+            "id": "eipalloc-0cad1de9c7da5a437",
+            "instance": "",
+            "ipam_pool_id": null,
+            "network_border_group": "us-east-1",
+            "network_interface": "eni-09c245b3c1060e174",
+            "private_dns": "ip-10-0-100-161.ec2.internal",
+            "private_ip": "10.0.100.161",
+            "ptr_record": "",
+            "public_dns": "ec2-34-195-130-207.compute-1.amazonaws.com",
+            "public_ip": "34.195.130.207",
+            "public_ipv4_pool": "amazon",
+            "tags": {},
+            "tags_all": {},
+            "timeouts": null,
+            "vpc": true
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiZGVsZXRlIjoxODAwMDAwMDAwMDAsInJlYWQiOjkwMDAwMDAwMDAwMCwidXBkYXRlIjozMDAwMDAwMDAwMDB9fQ=="
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_iam_instance_profile",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:iam::540799520398:instance-profile/ameyaDB-node-profile",
+            "create_date": "2026-08-25T16:58:14Z",
+            "id": "ameyaDB-node-profile",
+            "name": "ameyaDB-node-profile",
+            "name_prefix": "",
+            "path": "/",
+            "role": "ameyaDB-node-role",
+            "tags": {},
+            "tags_all": {},
+            "unique_id": "AIPAX32RJZ2HNPAPK6YE2"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "bnVsbA==",
+          "dependencies": [
+            "aws_iam_role.db_node"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:iam::540799520398:role/ameyaDB-node-role",
+            "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+            "create_date": "2026-08-25T16:58:13Z",
+            "description": "",
+            "force_detach_policies": false,
+            "id": "ameyaDB-node-role",
+            "inline_policy": [],
+            "managed_policy_arns": [],
+            "max_session_duration": 3600,
+            "name": "ameyaDB-node-role",
+            "name_prefix": "",
+            "path": "/",
+            "permissions_boundary": "",
+            "tags": {},
+            "tags_all": {},
+            "unique_id": "AROAX32RJZ2HJUKYB2TB6"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "bnVsbA=="
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "bastion",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-00bcfe7d433aa2c17",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-0e6e669af96efd2b2",
+            "associate_public_ip_address": true,
+            "availability_zone": "us-east-1a",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [
+              {
+                "cpu_credits": "unlimited"
+              }
+            ],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "",
+            "id": "i-0e6e669af96efd2b2",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "t3.micro",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 2,
+                "http_tokens": "required",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-0296de99db36cd442",
+            "private_dns": "ip-10-0-100-70.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.100.70",
+            "public_dns": "ec2-107-20-154-53.compute-1.amazonaws.com",
+            "public_ip": "107.20.154.53",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-0bd71ade22d189e81",
+                "volume_size": 8,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-0e47ac8eb32255fe0",
+            "tags": {
+              "Name": "ameyaDB-bastion"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-bastion"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": null,
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_key_pair.ameyaDB",
+            "aws_security_group.db_nodes",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-0479cba6c062ea44e",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-0dee9ddfd0e075d0f",
+            "associate_public_ip_address": false,
+            "availability_zone": "us-east-1a",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [
+              {
+                "delete_on_termination": false,
+                "device_name": "/dev/xvdf",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "snapshot_id": "",
+                "tags": {
+                  "Name": "ameyaDB-data-0"
+                },
+                "tags_all": {
+                  "Name": "ameyaDB-data-0"
+                },
+                "throughput": 125,
+                "volume_id": "vol-09dd8ec4950d5c5eb",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "ameyaDB-node-profile",
+            "id": "i-0dee9ddfd0e075d0f",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "m7i.large",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 1,
+                "http_tokens": "optional",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-04b68ed7c9c21dc63",
+            "private_dns": "ip-10-0-0-142.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.0.142",
+            "public_dns": "",
+            "public_ip": "",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-0c62c7adaa99f29d5",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-053bff38d6338c7d5",
+            "tags": {
+              "Name": "ameyaDB-node-0"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-node-0"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": "2f6cb1200a4646b054c393c095f11075da1645bd",
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 1,
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-0479cba6c062ea44e",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-01356398d67ae1e14",
+            "associate_public_ip_address": false,
+            "availability_zone": "us-east-1b",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [
+              {
+                "delete_on_termination": false,
+                "device_name": "/dev/xvdf",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "snapshot_id": "",
+                "tags": {
+                  "Name": "ameyaDB-data-1"
+                },
+                "tags_all": {
+                  "Name": "ameyaDB-data-1"
+                },
+                "throughput": 125,
+                "volume_id": "vol-04fb5b0ed3be1c86e",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "ameyaDB-node-profile",
+            "id": "i-01356398d67ae1e14",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "m7i.large",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 1,
+                "http_tokens": "optional",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-0cf6451feb2c0b19f",
+            "private_dns": "ip-10-0-1-228.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.1.228",
+            "public_dns": "",
+            "public_ip": "",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-0ce5b9b99587b0520",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-0130533689a5bc222",
+            "tags": {
+              "Name": "ameyaDB-node-1"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-node-1"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": "1480ff42d28a0f7ccf13f3dd40897c81130432a0",
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 2,
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-0479cba6c062ea44e",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-0a369e92e3c8cc65d",
+            "associate_public_ip_address": false,
+            "availability_zone": "us-east-1c",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [
+              {
+                "delete_on_termination": false,
+                "device_name": "/dev/xvdf",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "snapshot_id": "",
+                "tags": {
+                  "Name": "ameyaDB-data-2"
+                },
+                "tags_all": {
+                  "Name": "ameyaDB-data-2"
+                },
+                "throughput": 125,
+                "volume_id": "vol-07adf0dc8a3379bdb",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "ameyaDB-node-profile",
+            "id": "i-0a369e92e3c8cc65d",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "m7i.large",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 1,
+                "http_tokens": "optional",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-0984f2faf93ccec41",
+            "private_dns": "ip-10-0-2-250.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.2.250",
+            "public_dns": "",
+            "public_ip": "",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-0dff81b0365617b1c",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-03795ae2670fb16e8",
+            "tags": {
+              "Name": "ameyaDB-node-2"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-node-2"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": "8983288381ea4d70fe87c83624dbc907fdd5d48b",
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 3,
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-0479cba6c062ea44e",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-0f4817ddd61e4eafb",
+            "associate_public_ip_address": false,
+            "availability_zone": "us-east-1d",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [
+              {
+                "delete_on_termination": false,
+                "device_name": "/dev/xvdf",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "snapshot_id": "",
+                "tags": {
+                  "Name": "ameyaDB-data-3"
+                },
+                "tags_all": {
+                  "Name": "ameyaDB-data-3"
+                },
+                "throughput": 125,
+                "volume_id": "vol-0768468806286fdad",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "ameyaDB-node-profile",
+            "id": "i-0f4817ddd61e4eafb",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "m7i.large",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 1,
+                "http_tokens": "optional",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-01d073c0e0903ac8c",
+            "private_dns": "ip-10-0-3-42.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.3.42",
+            "public_dns": "",
+            "public_ip": "",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-061dab3b7c91bdede",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-03ed2f1391156414f",
+            "tags": {
+              "Name": "ameyaDB-node-3"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-node-3"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": "3c56e7064b1342fabbb77ae1d6b0585934860a5a",
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 4,
+          "schema_version": 1,
+          "attributes": {
+            "ami": "ami-0479cba6c062ea44e",
+            "arn": "arn:aws:ec2:us-east-1:540799520398:instance/i-06fa7dbde74d56c1b",
+            "associate_public_ip_address": false,
+            "availability_zone": "us-east-1f",
+            "capacity_reservation_specification": [
+              {
+                "capacity_reservation_preference": "open",
+                "capacity_reservation_target": []
+              }
+            ],
+            "cpu_core_count": 1,
+            "cpu_options": [
+              {
+                "amd_sev_snp": "",
+                "core_count": 1,
+                "threads_per_core": 2
+              }
+            ],
+            "cpu_threads_per_core": 2,
+            "credit_specification": [],
+            "disable_api_stop": false,
+            "disable_api_termination": false,
+            "ebs_block_device": [
+              {
+                "delete_on_termination": false,
+                "device_name": "/dev/xvdf",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "snapshot_id": "",
+                "tags": {
+                  "Name": "ameyaDB-data-4"
+                },
+                "tags_all": {
+                  "Name": "ameyaDB-data-4"
+                },
+                "throughput": 125,
+                "volume_id": "vol-0998c6ce606393167",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "ebs_optimized": false,
+            "enable_primary_ipv6": null,
+            "enclave_options": [
+              {
+                "enabled": false
+              }
+            ],
+            "ephemeral_block_device": [],
+            "get_password_data": false,
+            "hibernation": false,
+            "host_id": "",
+            "host_resource_group_arn": null,
+            "iam_instance_profile": "ameyaDB-node-profile",
+            "id": "i-06fa7dbde74d56c1b",
+            "instance_initiated_shutdown_behavior": "stop",
+            "instance_lifecycle": "",
+            "instance_market_options": [],
+            "instance_state": "stopped",
+            "instance_type": "m7i.large",
+            "ipv6_address_count": 0,
+            "ipv6_addresses": [],
+            "key_name": "ameyaDB-key",
+            "launch_template": [],
+            "maintenance_options": [
+              {
+                "auto_recovery": "default"
+              }
+            ],
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_protocol_ipv6": "disabled",
+                "http_put_response_hop_limit": 1,
+                "http_tokens": "optional",
+                "instance_metadata_tags": "disabled"
+              }
+            ],
+            "monitoring": false,
+            "network_interface": [],
+            "outpost_arn": "",
+            "password_data": "",
+            "placement_group": "",
+            "placement_partition_number": 0,
+            "primary_network_interface_id": "eni-0ce64b227ed0b509b",
+            "private_dns": "ip-10-0-4-87.ec2.internal",
+            "private_dns_name_options": [
+              {
+                "enable_resource_name_dns_a_record": false,
+                "enable_resource_name_dns_aaaa_record": false,
+                "hostname_type": "ip-name"
+              }
+            ],
+            "private_ip": "10.0.4.87",
+            "public_dns": "",
+            "public_ip": "",
+            "root_block_device": [
+              {
+                "delete_on_termination": true,
+                "device_name": "/dev/xvda",
+                "encrypted": false,
+                "iops": 3000,
+                "kms_key_id": "",
+                "tags": {},
+                "tags_all": {},
+                "throughput": 125,
+                "volume_id": "vol-0d1fb6ab19a57850a",
+                "volume_size": 20,
+                "volume_type": "gp3"
+              }
+            ],
+            "secondary_private_ips": [],
+            "security_groups": [],
+            "source_dest_check": true,
+            "spot_instance_request_id": "",
+            "subnet_id": "subnet-013ebe7097bfe5d42",
+            "tags": {
+              "Name": "ameyaDB-node-4"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-node-4"
+            },
+            "tenancy": "default",
+            "timeouts": null,
+            "user_data": "a954cfb74288eafb8efa65f054c794ae198bcbc6",
+            "user_data_base64": null,
+            "user_data_replace_on_change": false,
+            "volume_tags": null,
+            "vpc_security_group_ids": [
+              "sg-02906ccfc2febcb56"
+            ]
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMCwicmVhZCI6OTAwMDAwMDAwMDAwLCJ1cGRhdGUiOjYwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_internet_gateway",
+      "name": "geochron",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:internet-gateway/igw-09abd91ef988c1ef3",
+            "id": "igw-09abd91ef988c1ef3",
+            "owner_id": "540799520398",
+            "tags": {
+              "Name": "ameyaDB-igw"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-igw"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxMjAwMDAwMDAwMDAwLCJkZWxldGUiOjEyMDAwMDAwMDAwMDAsInVwZGF0ZSI6MTIwMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_key_pair",
+      "name": "ameyaDB",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:key-pair/ameyaDB-key",
+            "fingerprint": "Rbfwqk5UqXGGBwh0OVjVelfQt3DBKK8eNPptOZl04F0=",
+            "id": "ameyaDB-key",
+            "key_name": "ameyaDB-key",
+            "key_name_prefix": "",
+            "key_pair_id": "key-027e9b2d933d7c0c8",
+            "key_type": "ed25519",
+            "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOkGJJVKgmq/pq9vpDk6GM6UYhbqMRzR4HC2Qew8xfE5 ameyamandhare@Mac.fios-router.home",
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJzY2hlbWFfdmVyc2lvbiI6IjEifQ=="
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_nat_gateway",
+      "name": "geochron",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": []
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route53_record",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 2,
+          "attributes": {
+            "alias": [],
+            "allow_overwrite": null,
+            "cidr_routing_policy": [],
+            "failover_routing_policy": [],
+            "fqdn": "node-0.ameyadb.internal",
+            "geolocation_routing_policy": [],
+            "geoproximity_routing_policy": [],
+            "health_check_id": "",
+            "id": "Z03359662YJAKD00MJ1SX_node-0.ameyadb.internal_A",
+            "latency_routing_policy": [],
+            "multivalue_answer_routing_policy": false,
+            "name": "node-0.ameyadb.internal",
+            "records": [
+              "10.0.0.142"
+            ],
+            "set_identifier": "",
+            "timeouts": null,
+            "ttl": 60,
+            "type": "A",
+            "weighted_routing_policy": [],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMiJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route53_zone.private",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 1,
+          "schema_version": 2,
+          "attributes": {
+            "alias": [],
+            "allow_overwrite": null,
+            "cidr_routing_policy": [],
+            "failover_routing_policy": [],
+            "fqdn": "node-1.ameyadb.internal",
+            "geolocation_routing_policy": [],
+            "geoproximity_routing_policy": [],
+            "health_check_id": "",
+            "id": "Z03359662YJAKD00MJ1SX_node-1.ameyadb.internal_A",
+            "latency_routing_policy": [],
+            "multivalue_answer_routing_policy": false,
+            "name": "node-1.ameyadb.internal",
+            "records": [
+              "10.0.1.228"
+            ],
+            "set_identifier": "",
+            "timeouts": null,
+            "ttl": 60,
+            "type": "A",
+            "weighted_routing_policy": [],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMiJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route53_zone.private",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 2,
+          "schema_version": 2,
+          "attributes": {
+            "alias": [],
+            "allow_overwrite": null,
+            "cidr_routing_policy": [],
+            "failover_routing_policy": [],
+            "fqdn": "node-2.ameyadb.internal",
+            "geolocation_routing_policy": [],
+            "geoproximity_routing_policy": [],
+            "health_check_id": "",
+            "id": "Z03359662YJAKD00MJ1SX_node-2.ameyadb.internal_A",
+            "latency_routing_policy": [],
+            "multivalue_answer_routing_policy": false,
+            "name": "node-2.ameyadb.internal",
+            "records": [
+              "10.0.2.250"
+            ],
+            "set_identifier": "",
+            "timeouts": null,
+            "ttl": 60,
+            "type": "A",
+            "weighted_routing_policy": [],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMiJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route53_zone.private",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 3,
+          "schema_version": 2,
+          "attributes": {
+            "alias": [],
+            "allow_overwrite": null,
+            "cidr_routing_policy": [],
+            "failover_routing_policy": [],
+            "fqdn": "node-3.ameyadb.internal",
+            "geolocation_routing_policy": [],
+            "geoproximity_routing_policy": [],
+            "health_check_id": "",
+            "id": "Z03359662YJAKD00MJ1SX_node-3.ameyadb.internal_A",
+            "latency_routing_policy": [],
+            "multivalue_answer_routing_policy": false,
+            "name": "node-3.ameyadb.internal",
+            "records": [
+              "10.0.3.42"
+            ],
+            "set_identifier": "",
+            "timeouts": null,
+            "ttl": 60,
+            "type": "A",
+            "weighted_routing_policy": [],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMiJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route53_zone.private",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 4,
+          "schema_version": 2,
+          "attributes": {
+            "alias": [],
+            "allow_overwrite": null,
+            "cidr_routing_policy": [],
+            "failover_routing_policy": [],
+            "fqdn": "node-4.ameyadb.internal",
+            "geolocation_routing_policy": [],
+            "geoproximity_routing_policy": [],
+            "health_check_id": "",
+            "id": "Z03359662YJAKD00MJ1SX_node-4.ameyadb.internal_A",
+            "latency_routing_policy": [],
+            "multivalue_answer_routing_policy": false,
+            "name": "node-4.ameyadb.internal",
+            "records": [
+              "10.0.4.87"
+            ],
+            "set_identifier": "",
+            "timeouts": null,
+            "ttl": 60,
+            "type": "A",
+            "weighted_routing_policy": [],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMiJ9",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route53_zone.private",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route53_zone",
+      "name": "private",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:route53:::hostedzone/Z03359662YJAKD00MJ1SX",
+            "comment": "Managed by Terraform",
+            "delegation_set_id": "",
+            "force_destroy": false,
+            "id": "Z03359662YJAKD00MJ1SX",
+            "name": "ameyadb.internal",
+            "name_servers": [
+              "ns-0.awsdns-00.com.",
+              "ns-1024.awsdns-00.org.",
+              "ns-1536.awsdns-00.co.uk.",
+              "ns-512.awsdns-00.net."
+            ],
+            "primary_name_server": "ns-0.awsdns-00.com.",
+            "tags": {},
+            "tags_all": {},
+            "timeouts": null,
+            "vpc": [
+              {
+                "vpc_id": "vpc-0bea1c4c3e9ba9402",
+                "vpc_region": "us-east-1"
+              }
+            ],
+            "zone_id": "Z03359662YJAKD00MJ1SX"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjoxODAwMDAwMDAwMDAwLCJkZWxldGUiOjE4MDAwMDAwMDAwMDAsInVwZGF0ZSI6MTgwMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route_table",
+      "name": "private",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:route-table/rtb-01f5b22112057a978",
+            "id": "rtb-01f5b22112057a978",
+            "owner_id": "540799520398",
+            "propagating_vgws": [],
+            "route": [
+              {
+                "carrier_gateway_id": "",
+                "cidr_block": "0.0.0.0/0",
+                "core_network_arn": "",
+                "destination_prefix_list_id": "",
+                "egress_only_gateway_id": "",
+                "gateway_id": "",
+                "ipv6_cidr_block": "",
+                "local_gateway_id": "",
+                "nat_gateway_id": "nat-01114358536269cb5",
+                "network_interface_id": "",
+                "transit_gateway_id": "",
+                "vpc_endpoint_id": "",
+                "vpc_peering_connection_id": ""
+              }
+            ],
+            "tags": {
+              "Name": "ameyaDB-private-rt"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-rt"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route_table",
+      "name": "public",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:route-table/rtb-028dd1d96c3317586",
+            "id": "rtb-028dd1d96c3317586",
+            "owner_id": "540799520398",
+            "propagating_vgws": [],
+            "route": [
+              {
+                "carrier_gateway_id": "",
+                "cidr_block": "0.0.0.0/0",
+                "core_network_arn": "",
+                "destination_prefix_list_id": "",
+                "egress_only_gateway_id": "",
+                "gateway_id": "igw-09abd91ef988c1ef3",
+                "ipv6_cidr_block": "",
+                "local_gateway_id": "",
+                "nat_gateway_id": "",
+                "network_interface_id": "",
+                "transit_gateway_id": "",
+                "vpc_endpoint_id": "",
+                "vpc_peering_connection_id": ""
+              }
+            ],
+            "tags": {
+              "Name": "ameyaDB-public-rt"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-public-rt"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_internet_gateway.geochron",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route_table_association",
+      "name": "private",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-0ce9025bf78a44cf1",
+            "route_table_id": "rtb-01f5b22112057a978",
+            "subnet_id": "subnet-053bff38d6338c7d5",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 1,
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-0b9f86c677c151659",
+            "route_table_id": "rtb-01f5b22112057a978",
+            "subnet_id": "subnet-0130533689a5bc222",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 2,
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-0e2f4854b0b6137c9",
+            "route_table_id": "rtb-01f5b22112057a978",
+            "subnet_id": "subnet-03795ae2670fb16e8",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 3,
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-0b5d0560ce5427ea2",
+            "route_table_id": "rtb-01f5b22112057a978",
+            "subnet_id": "subnet-03ed2f1391156414f",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 4,
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-08de708bf3d15cd9e",
+            "route_table_id": "rtb-01f5b22112057a978",
+            "subnet_id": "subnet-013ebe7097bfe5d42",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_eip.nat",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_route_table_association",
+      "name": "public",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "gateway_id": "",
+            "id": "rtbassoc-09d8d95b46fc201ff",
+            "route_table_id": "rtb-028dd1d96c3317586",
+            "subnet_id": "subnet-0e47ac8eb32255fe0",
+            "timeouts": null
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwLCJ1cGRhdGUiOjEyMDAwMDAwMDAwMH19",
+          "dependencies": [
+            "aws_internet_gateway.geochron",
+            "aws_route_table.public",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "db_nodes",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:security-group/sg-02906ccfc2febcb56",
+            "description": "Managed by Terraform",
+            "egress": [
+              {
+                "cidr_blocks": [
+                  "0.0.0.0/0"
+                ],
+                "description": "",
+                "from_port": 0,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "-1",
+                "security_groups": [],
+                "self": false,
+                "to_port": 0
+              }
+            ],
+            "id": "sg-02906ccfc2febcb56",
+            "ingress": [
+              {
+                "cidr_blocks": [
+                  "0.0.0.0/0"
+                ],
+                "description": "",
+                "from_port": 22,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "tcp",
+                "security_groups": [],
+                "self": false,
+                "to_port": 22
+              },
+              {
+                "cidr_blocks": [
+                  "0.0.0.0/0"
+                ],
+                "description": "",
+                "from_port": 8765,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "tcp",
+                "security_groups": [],
+                "self": false,
+                "to_port": 8765
+              },
+              {
+                "cidr_blocks": [
+                  "10.0.0.0/16"
+                ],
+                "description": "",
+                "from_port": 7000,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "tcp",
+                "security_groups": [],
+                "self": false,
+                "to_port": 7000
+              },
+              {
+                "cidr_blocks": [
+                  "10.0.0.0/16"
+                ],
+                "description": "",
+                "from_port": 8080,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "tcp",
+                "security_groups": [],
+                "self": false,
+                "to_port": 8084
+              },
+              {
+                "cidr_blocks": [
+                  "10.0.0.0/16"
+                ],
+                "description": "",
+                "from_port": 9000,
+                "ipv6_cidr_blocks": [],
+                "prefix_list_ids": [],
+                "protocol": "tcp",
+                "security_groups": [],
+                "self": false,
+                "to_port": 9001
+              }
+            ],
+            "name": "ameyaDB-nodes",
+            "name_prefix": "",
+            "owner_id": "540799520398",
+            "revoke_rules_on_delete": false,
+            "tags": {
+              "Name": "ameyaDB-nodes-sg"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-nodes-sg"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6OTAwMDAwMDAwMDAwfSwic2NoZW1hX3ZlcnNpb24iOiIxIn0=",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_subnet",
+      "name": "private",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-053bff38d6338c7d5",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1a",
+            "availability_zone_id": "use1-az1",
+            "cidr_block": "10.0.0.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-053bff38d6338c7d5",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": false,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-private-0"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-0"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 1,
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-0130533689a5bc222",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1b",
+            "availability_zone_id": "use1-az2",
+            "cidr_block": "10.0.1.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-0130533689a5bc222",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": false,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-private-1"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-1"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 2,
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-03795ae2670fb16e8",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1c",
+            "availability_zone_id": "use1-az4",
+            "cidr_block": "10.0.2.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-03795ae2670fb16e8",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": false,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-private-2"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-2"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 3,
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-03ed2f1391156414f",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1d",
+            "availability_zone_id": "use1-az6",
+            "cidr_block": "10.0.3.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-03ed2f1391156414f",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": false,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-private-3"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-3"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 4,
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-013ebe7097bfe5d42",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1f",
+            "availability_zone_id": "use1-az5",
+            "cidr_block": "10.0.4.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-013ebe7097bfe5d42",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": false,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-private-4"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-private-4"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_subnet",
+      "name": "public",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:subnet/subnet-0e47ac8eb32255fe0",
+            "assign_ipv6_address_on_creation": false,
+            "availability_zone": "us-east-1a",
+            "availability_zone_id": "use1-az1",
+            "cidr_block": "10.0.100.0/24",
+            "customer_owned_ipv4_pool": "",
+            "enable_dns64": false,
+            "enable_lni_at_device_index": 0,
+            "enable_resource_name_dns_a_record_on_launch": false,
+            "enable_resource_name_dns_aaaa_record_on_launch": false,
+            "id": "subnet-0e47ac8eb32255fe0",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_association_id": "",
+            "ipv6_native": false,
+            "map_customer_owned_ip_on_launch": false,
+            "map_public_ip_on_launch": true,
+            "outpost_arn": "",
+            "owner_id": "540799520398",
+            "private_dns_hostname_type_on_launch": "ip-name",
+            "tags": {
+              "Name": "ameyaDB-public"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-public"
+            },
+            "timeouts": null,
+            "vpc_id": "vpc-0bea1c4c3e9ba9402"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjo2MDAwMDAwMDAwMDAsImRlbGV0ZSI6MTIwMDAwMDAwMDAwMH0sInNjaGVtYV92ZXJzaW9uIjoiMSJ9",
+          "dependencies": [
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_volume_attachment",
+      "name": "db_node",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "index_key": 0,
+          "schema_version": 0,
+          "attributes": {
+            "device_name": "/dev/xvdf",
+            "force_detach": null,
+            "id": "vai-1587577571",
+            "instance_id": "i-0dee9ddfd0e075d0f",
+            "skip_destroy": null,
+            "stop_instance_before_detaching": true,
+            "timeouts": null,
+            "volume_id": "vol-09dd8ec4950d5c5eb"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwfX0=",
+          "dependencies": [
+            "aws_ebs_volume.db_node",
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 1,
+          "schema_version": 0,
+          "attributes": {
+            "device_name": "/dev/xvdf",
+            "force_detach": null,
+            "id": "vai-1045090406",
+            "instance_id": "i-01356398d67ae1e14",
+            "skip_destroy": null,
+            "stop_instance_before_detaching": true,
+            "timeouts": null,
+            "volume_id": "vol-04fb5b0ed3be1c86e"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwfX0=",
+          "dependencies": [
+            "aws_ebs_volume.db_node",
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 2,
+          "schema_version": 0,
+          "attributes": {
+            "device_name": "/dev/xvdf",
+            "force_detach": null,
+            "id": "vai-3325116733",
+            "instance_id": "i-0a369e92e3c8cc65d",
+            "skip_destroy": null,
+            "stop_instance_before_detaching": true,
+            "timeouts": null,
+            "volume_id": "vol-07adf0dc8a3379bdb"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwfX0=",
+          "dependencies": [
+            "aws_ebs_volume.db_node",
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 3,
+          "schema_version": 0,
+          "attributes": {
+            "device_name": "/dev/xvdf",
+            "force_detach": null,
+            "id": "vai-3300775776",
+            "instance_id": "i-0f4817ddd61e4eafb",
+            "skip_destroy": null,
+            "stop_instance_before_detaching": true,
+            "timeouts": null,
+            "volume_id": "vol-0768468806286fdad"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwfX0=",
+          "dependencies": [
+            "aws_ebs_volume.db_node",
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        },
+        {
+          "index_key": 4,
+          "schema_version": 0,
+          "attributes": {
+            "device_name": "/dev/xvdf",
+            "force_detach": null,
+            "id": "vai-22256471",
+            "instance_id": "i-06fa7dbde74d56c1b",
+            "skip_destroy": null,
+            "stop_instance_before_detaching": true,
+            "timeouts": null,
+            "volume_id": "vol-0998c6ce606393167"
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJlMmJmYjczMC1lY2FhLTExZTYtOGY4OC0zNDM2M2JjN2M0YzAiOnsiY3JlYXRlIjozMDAwMDAwMDAwMDAsImRlbGV0ZSI6MzAwMDAwMDAwMDAwfX0=",
+          "dependencies": [
+            "aws_ebs_volume.db_node",
+            "aws_eip.nat",
+            "aws_iam_instance_profile.db_node",
+            "aws_iam_role.db_node",
+            "aws_instance.db_node",
+            "aws_key_pair.ameyaDB",
+            "aws_nat_gateway.geochron",
+            "aws_route_table.private",
+            "aws_security_group.db_nodes",
+            "aws_subnet.private",
+            "aws_subnet.public",
+            "aws_vpc.geochron"
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_vpc",
+      "name": "geochron",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 1,
+          "attributes": {
+            "arn": "arn:aws:ec2:us-east-1:540799520398:vpc/vpc-0bea1c4c3e9ba9402",
+            "assign_generated_ipv6_cidr_block": false,
+            "cidr_block": "10.0.0.0/16",
+            "default_network_acl_id": "acl-0d862ecfd476dda75",
+            "default_route_table_id": "rtb-0ea7669b8c6c9865d",
+            "default_security_group_id": "sg-06d5c4dbb39816d8d",
+            "dhcp_options_id": "dopt-02fdf07e13cef04fb",
+            "enable_dns_hostnames": true,
+            "enable_dns_support": true,
+            "enable_network_address_usage_metrics": false,
+            "id": "vpc-0bea1c4c3e9ba9402",
+            "instance_tenancy": "default",
+            "ipv4_ipam_pool_id": null,
+            "ipv4_netmask_length": null,
+            "ipv6_association_id": "",
+            "ipv6_cidr_block": "",
+            "ipv6_cidr_block_network_border_group": "",
+            "ipv6_ipam_pool_id": "",
+            "ipv6_netmask_length": 0,
+            "main_route_table_id": "rtb-0ea7669b8c6c9865d",
+            "owner_id": "540799520398",
+            "tags": {
+              "Name": "ameyaDB-vpc"
+            },
+            "tags_all": {
+              "Name": "ameyaDB-vpc"
+            }
+          },
+          "sensitive_attributes": [],
+          "identity_schema_version": 0,
+          "private": "eyJzY2hlbWFfdmVyc2lvbiI6IjEifQ=="
+        }
+      ]
+    }
+  ],
+  "check_results": null
+}
