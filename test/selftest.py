@@ -720,7 +720,7 @@ def test_the_table_counts_what_finally_happened_to_each_unacked_write():
             for row in result["failed"]["rows"]}
     assert rows == {
         ("unknown", "stepped down while waiting for a majority"): (2, 1, 1, 0, 1),
-        ("unknown", "no majority within 2 s"): (1, 0, 0, 1, 0),
+        ("unknown", 'leader couldn\'t reach quorum in 2 s and told client "IDK if your write went through" before the client hung up'): (1, 0, 0, 1, 0),
         ("failed", "a newer leader's entry committed at its index"): (1, 0, 1, 0, 0),
         ("timeout", "committed, ACK arrived late"): (1, 1, 0, 0, 0),
         ("timeout", "no record from the node"): (1, 0, 0, 1, 0),

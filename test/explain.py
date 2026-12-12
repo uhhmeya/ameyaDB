@@ -687,11 +687,11 @@ SERVER_SAYS = {
     ("failed", W_LOST_BEFORE): "stopped leading just before appending",
     ("failed", W_OVERWRITTEN): "a newer leader's entry committed at its index",
     ("unknown", W_STEPPED_DOWN): "stepped down while waiting for a majority",
-    ("unknown", W_COMMIT_TIMEOUT): "no majority within 2 s",
+    ("unknown", W_COMMIT_TIMEOUT): 'leader couldn\'t reach quorum in 2 s and told client "IDK if your write went through" before the client hung up',
     ("timeout", W_COMMITTED): "committed, ACK arrived late",
     ("timeout", W_OVERWRITTEN): "overwritten, answer arrived late",
     ("timeout", W_STEPPED_DOWN): "stepped down, IDK arrived late",
-    ("timeout", W_COMMIT_TIMEOUT): "no majority within 2 s, IDK arrived late",
+    ("timeout", W_COMMIT_TIMEOUT): 'leader couldn\'t reach quorum in 2 s and told client "IDK if your write went through" after the client hung up',
     ("timeout", W_LOST_BEFORE): "stopped leading before appending, answered late",
 }
 
