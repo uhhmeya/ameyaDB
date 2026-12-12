@@ -686,19 +686,27 @@ SERVER_SAYS = {
     ("no_leader", W_NO_LEADER): "a follower that knew no leader",
     ("failed", W_LOST_BEFORE): "stopped leading just before appending",
     ("failed", W_OVERWRITTEN): "a newer leader's entry committed at its index",
-    ("unknown", W_STEPPED_DOWN): "stepped down while waiting for a majority",
+    ("unknown", W_STEPPED_DOWN): 'leader stepped down while waiting for a majority and told client "IDK if your write went through" before the client hung up',
     ("unknown", W_COMMIT_TIMEOUT): 'leader couldn\'t reach quorum in 2 s and told client "IDK if your write went through" before the client hung up',
-    ("timeout", W_COMMITTED): "committed, ACK arrived late",
-    ("timeout", W_OVERWRITTEN): "overwritten, answer arrived late",
-    ("timeout", W_STEPPED_DOWN): "stepped down, IDK arrived late",
+    ("timeout", W_COMMITTED): "committed, but the client hung up before the ACK",
+    ("timeout", W_OVERWRITTEN): 'a newer leader\'s entry committed at its index, and client was told "your write did not go through" after the client hung up',
+    ("timeout", W_STEPPED_DOWN): 'leader stepped down while waiting for a majority and told client "IDK if your write went through" after the client hung up',
     ("timeout", W_COMMIT_TIMEOUT): 'leader couldn\'t reach quorum in 2 s and told client "IDK if your write went through" after the client hung up',
-    ("timeout", W_LOST_BEFORE): "stopped leading before appending, answered late",
+    ("timeout", W_LOST_BEFORE): 'leader stopped leading before appending and told client "your write did not go through" after the client hung up',
 }
 
 
-def failure_reason(model, outcome, server_end, node, began):
+def crashed_between(model, node, start, end):
+    alive = model.alive[node]
+    return any(start < t <= end and not up for t, up in zip(alive.times, alive.values))
+
+
+def failure_reason(model, outcome, server_end, node, began, client_timeout):
     if outcome == "timeout" and server_end == -1:
-        return "node was down or frozen" if 0 <= node < NUM_NODES and not model.up(node, began) else "no record from the node"
+        if not 0 <= node < NUM_NODES: return "no record from the node"
+        if not model.up(node, began): return "node was down or frozen"
+        if crashed_between(model, node, began, began + client_timeout): return "node crashed after client sent the write"
+        return "no record from the node"
     if server_end == -1: return "no record from the node"
     return SERVER_SAYS.get((outcome, server_end), "other")
 
@@ -751,7 +759,7 @@ def explain_writes(log, model, segments, window, healthy_per_sec, oos, no_leader
     for i in range(len(log)):
         if log.kind[i] != 0 or log.outcome[i] == 0 or not w0 <= log.began[i] <= w1: continue
         outcome = OUTCOME_NAMES[log.outcome[i]]
-        reason = failure_reason(model, outcome, log.server_end[i], log.node[i], log.began[i])
+        reason = failure_reason(model, outcome, log.server_end[i], log.node[i], log.began[i], client_timeout)
         row = failed.setdefault((outcome, reason), {"outcome": outcome, "reason": reason, "count": 0, "during": {},
                                                     "turned_away": checks.turned_away(log.outcome[i], log.server_end[i]),
                                                     "committed": 0, "never": 0, "unknown": 0, "later_leader": 0})

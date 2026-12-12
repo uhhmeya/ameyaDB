@@ -102,7 +102,7 @@ const ANSWERS: Record<string, string> = {
 
 // what finally happened to the writes in a row (runs saved before that existed lack it)
 const EVENTUALLY: { key: 'committed' | 'never' | 'unknown', about: string }[] = [
-    { key: 'committed', about: 'the ACK came too late, or the node that took it later saw it committed at its index' },
+    { key: 'committed', about: 'the client hung up before the ACK, or the node that took it later saw it committed at its index' },
     { key: 'never', about: 'the client was told so, or the node later saw a newer entry committed at its index' },
     { key: 'unknown', about: 'no record from the node, or it restarted or got a snapshot before it could see' },
 ]

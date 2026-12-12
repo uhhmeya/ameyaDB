@@ -31,7 +31,6 @@ ANSWERS = {WRITE_WENT_THROUGH: "ok", LEADER_IS: "redirect", IDK_WHO_LEADER_IS: "
 
 HEALTHY_SEC = 4
 SETTLE_SEC = 2
-MAX_WRITES_SHARE = 0.2
 RECOVER_MAX_SEC = 30
 CLIENT_TIMEOUT_SEC = 2.5  # longer than the leader's 2 s commit wait, so a live node's answer arrives in time
 SCOUT_EVERY_SEC = 0.025
@@ -71,6 +70,7 @@ frames = []
 worst_lag_ms = 0
 ramp_lag_ms = 0
 clients_wanted = 0
+clients_ramped = 0
 
 async def send_to_node(node_id, text):
     await relay_ws.send(json.dumps({"to": node_id, "msg": text}))
@@ -363,7 +363,7 @@ async def read_back(node_id):
 def check(name, ok, detail):
     return {"name": name, "ok": ok, "detail": detail}
 
-def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_writes_until, recover_sec, healthy_per_sec):
+def judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_sec, healthy_per_sec):
 
     two_leaders = checks.terms_with_two_leaders(checks.wins)
     two_votes = checks.double_votes(checks.votes)
@@ -419,7 +419,9 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
     campaigns = [t for t, node_id, term in checks.elections if faults_began <= t <= measured_until]
     crowns = [t for t, node_id, term in checks.crowned if faults_began <= t <= measured_until]
     terms_then = [term for t, node_id, term in checks.crowned if t < faults_began]
-    sent, lat = checks.client_writes(checks.write_log, faults_began, measured_until)
+    # the clients stop when the chaos does, so throughput is measured over the chaos alone
+    sent, lat = checks.client_writes(checks.write_log, faults_began, healed_at)
+    write_seconds = max(healed_at - faults_began, 0.001)
     # writes turned away before any log took them aren't counted: a redirect, a node that knew no leader, or one
     # that stopped leading just before appending
     total = sum(sent[name] for name in checks.OUTCOMES)
@@ -432,13 +434,13 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
         "leader_changes": len(crowns),
         "prevotes": len([t for t, node_id, term in checks.prevotes if faults_began <= t <= measured_until]),
         "term_growth": checks.max_term() - max(terms_then, default=0),
-        "writes_per_sec": round(len(lat) / seconds, 1),
+        "writes_per_sec": round(len(lat) / write_seconds, 1),
         "healthy_per_sec": round(healthy_per_sec, 1),
-        "goodput": round(len(lat) / seconds / healthy_per_sec, 4) if healthy_per_sec else None,
+        "goodput": round(len(lat) / write_seconds / healthy_per_sec, 4) if healthy_per_sec else None,
         "ack_rate": round(sent["ok"] / counted, 4) if counted else None,
         "sent": total,
         "turned_away": sent["turned_away"],
-        "clients": clients_wanted,
+        "clients": clients_ramped,
         "p50": checks.pct(lat, 0.5) and round(checks.pct(lat, 0.5), 2),
         "p99": checks.pct(lat, 0.99) and round(checks.pct(lat, 0.99), 2),
         "max": lat[-1] and round(lat[-1], 2) if lat else None,
@@ -454,11 +456,11 @@ def judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_write
     return {
         "verdict": verdict, "passed": passed, "unsafe": unsafe, "checks": results, "metrics": metrics,
         "nodes": nodes, "faults": chaos.faults,
-        "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2), round(max_writes_until, 2)],
+        "window": [round(faults_began, 2), round(healed_at, 2), round(measured_until, 2)],
     }
 
 async def run_one(run):
-    global is_test_over, phase, worst_lag_ms, clients_wanted
+    global is_test_over, phase, worst_lag_ms, clients_wanted, clients_ramped
     print(f"starting {run['id']} (seed {run['seed']})...", flush=True)
 
     rng = random.Random(run["seed"])
@@ -483,7 +485,8 @@ async def run_one(run):
     await chaos.wait_for_leader(15 if is_cluster_up else 0)
 
     phase = "warmup"
-    clients = [asyncio.create_task(run_scout(node_id)) for node_id in range(NUM_NODES)]
+    scouts = [asyncio.create_task(run_scout(node_id)) for node_id in range(NUM_NODES)]
+    clients = []
     await ramp_up(clients, random.Random(rng.random()), run["keys"])
     healthy_per_sec = await acked_per_sec(HEALTHY_SEC)
 
@@ -494,27 +497,21 @@ async def run_one(run):
     elif is_cluster_up:
         await asyncio.sleep(run["seconds"])
 
+    # chaos is over: stop the write load right away. only the scouts' light probes keep going, so we can tell
+    # when the cluster serves again, while it heals
     phase = "heal"
+    clients_ramped, clients_wanted = clients_wanted, 0
     await chaos.heal()
     healed_at = checks.now()
+    await asyncio.gather(*clients)
     await wait_until(lambda: not any(chaos.is_busy(n) for n in range(NUM_NODES)), 40)
     recover_sec = await wait_for_service(healed_at)
     await asyncio.sleep(SETTLE_SEC)
     measured_until = checks.now()
 
-    # no faults: the clients the warmup ramped up keep it taking as many writes as it can for a fifth of the fault time
-    phase = "max writes"
-    if is_cluster_up:
-        await asyncio.sleep(run["seconds"] * MAX_WRITES_SHARE)
-
-    phase = "heal"
-    await chaos.heal()
-    max_writes_until = checks.now()
-    await wait_until(lambda: not any(chaos.is_busy(n) for n in range(NUM_NODES)), 40)
-
     phase = "drain"
     is_test_over = True
-    await asyncio.gather(*clients)
+    await asyncio.gather(*scouts)
 
     phase = "check"
     nodes = await check_agreement()
@@ -522,7 +519,7 @@ async def run_one(run):
     most_applied = max(answered, key=lambda node_id: nodes[node_id]["applied"], default=None)
     db = await read_back(most_applied) if most_applied is not None else None
 
-    summary = judge_run(run, nodes, db, faults_began, healed_at, measured_until, max_writes_until, recover_sec, healthy_per_sec)
+    summary = judge_run(run, nodes, db, faults_began, healed_at, measured_until, recover_sec, healthy_per_sec)
 
     for watcher in watchers:
         watcher.cancel()
