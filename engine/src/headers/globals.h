@@ -61,6 +61,7 @@ enum Status : uint8_t {
 };
 
 inline constexpr int NO_LEADER = -1;
+inline constexpr int NO_REDIRECT = -1;  // in a write reply: no other node to send the client to
 inline constexpr int NO_VOTE   = -1;
 inline const string  NO_OP     = "~no_op~";
 

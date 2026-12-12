@@ -47,39 +47,30 @@ static xnt noop_idx = 0;
 static bool ready_noted = true;
 thread_local write_trace this_write;
 
-// every client write this node put in its log as leader, by log index, until the commit index passes that index and
-// shows what got committed there. onWrite answers from it; a write the client was told "IDK" about stays until then
 struct taken_write {
     xnt term;
     string k, v;
-    bool answered = false;   // the client was already told IDK_IF_WRITE_WENT_THROUGH
-    bool decided = false;    // the commit index passed it
-    xnt committed_term = 0;  // the term of the entry committed at its index. 0: a snapshot covered it, so nobody can tell
+    bool answered = false;
+    bool index_has_quorum = false;
+    xnt committed_term = 0;
 };
 static map<xnt, taken_write> taken;
 
-// what finally happened to a write the client was told "IDK" about: its index and term, the term of the entry that
-// got committed there (its own: committed, another: overwritten, 0: unknown), and this node's term when it found out
 static void note_fate(xnt idx, const taken_write &w) {
     note("fate", w.k + " " + w.v + " " + to_string(idx) + " " + to_string(w.term) + " " + to_string(w.committed_term)
                  + " " + to_string(curTerm));
 }
 
-// the commit index is about to move up to new_commit: see what got committed at each index this node took a client
-// write at. call it before applying, while those entries are still in the log
-static void decide_taken(xnt new_commit) {
+static void mark_quorum(xnt new_commit) {
     for (auto it = taken.upper_bound(commit_idx); it != taken.end() && it->first <= new_commit;) {
         taken_write &w = it->second;
-        w.decided = true;
+        w.index_has_quorum = true;
         w.committed_term = get_term(it->first);
         if (!w.answered) { ++it; continue; }
         note_fate(it->first, w);
         it = taken.erase(it);
     }
 }
-
-static bool prevote_on() { return get_flag("prevote", 0) == 1; }
-static bool checkquorum_on() { return get_flag("checkquorum", 0) == 1; }
 
 static int election_ms() { return get_flag("election_ms", 1000); }
 static int heartbeat_ms() { return get_flag("heartbeat_ms", 100); }
@@ -289,7 +280,7 @@ static void commit_log_entries() {
     xnt ready = acks[NUM_NODES / 2];
 
     if (ready > commit_idx && get_term(ready) == curTerm) {
-        decide_taken(ready);
+        mark_quorum(ready);
         apply_entries(ready);
         commit_idx = ready;
         committed.notify_all();
@@ -432,18 +423,23 @@ int onWrite(const string &k, const string &v) {
 
     appended.notify_one();
 
+
     const auto give_up_at = steady_clock::now() + COMMIT_WAIT;
-    while (!mine.decided && curTerm == my_term && steady_clock::now() < give_up_at)
+    while (!mine.index_has_quorum && curTerm == my_term && steady_clock::now() < give_up_at)
         committed.wait_for(g, milliseconds(50));
     this_write.done = steady_clock::now();
 
-    // once the commit index passed it, what got committed there decides it for sure, even if this node stepped down
-    int end = curTerm != my_term ? W_STEPPED_DOWN : W_COMMIT_TIMEOUT;
-    if (mine.decided && mine.committed_term == my_term) end = W_COMMITTED;
-    else if (mine.decided && mine.committed_term != 0) end = W_OVERWRITTEN;
 
-    if (end == W_STEPPED_DOWN || end == W_COMMIT_TIMEOUT) mine.answered = true;
-    if (mine.decided) {
+    int end;
+    if (mine.index_has_quorum && mine.committed_term == my_term) end = W_COMMITTED;
+    else if (mine.index_has_quorum && mine.committed_term != 0)  end = W_OVERWRITTEN;
+    else if (curTerm != my_term)                         end = W_STEPPED_DOWN;
+    else                                                 end = W_COMMIT_TIMEOUT;
+
+    const bool client_gets_idk = end == W_STEPPED_DOWN || end == W_COMMIT_TIMEOUT;
+    if (client_gets_idk) mine.answered = true;
+
+    if (mine.index_has_quorum) {
         if (mine.answered) note_fate(my_idx, mine);
         taken.erase(my_idx);
     }
@@ -482,7 +478,7 @@ void onAE(int leader_id, xnt term, xnt last_log_idx_in_old_batch, xnt last_log_t
 
             xnt new_commit = min(leader_commit, last_log_idx_in_next_old_batch);
             if (new_commit > commit_idx) {
-                decide_taken(new_commit);
+                mark_quorum(new_commit);
                 apply_entries(new_commit);
                 commit_idx = new_commit;
             }
@@ -554,7 +550,7 @@ void onSnap(int leader_id, xnt term, const string &snap) {
             auto install_began = steady_clock::now();
             last_log_idx_in_next_old_batch = install_snap(snap);
             note("snap_installed", to_string(last_log_idx_in_next_old_batch) + " " + to_string(us_since(install_began)) + " " + to_string(snap.size()));
-            decide_taken(last_log_idx_in_next_old_batch);
+            mark_quorum(last_log_idx_in_next_old_batch);
             commit_idx = max(commit_idx, last_log_idx_in_next_old_batch);
             was_ae_accepted = true;
             set_new_deadline();
@@ -662,3 +658,5 @@ void onVRes(int c_ID, xnt c_Term, bool was_vote_granted) {
         appended.notify_one();
     }
 }
+
+

@@ -103,13 +103,13 @@ bool handle_write(int client_fd) {
     auto [k, v] = *kv;
     const int end = onWrite(k, v);
 
-    // never send the client back here after a failure: as leader, this node just couldn't commit the write
-    int leader_id = who_is_leader();
-    if (leader_id == myNodeID) leader_id = NO_LEADER;
+
+    int redirect = who_is_leader();
+    if (redirect == myNodeID) redirect = NO_REDIRECT;
     const Status status = end == W_COMMITTED ? WRITE_WENT_THROUGH
                         : end == W_LOST_BEFORE || end == W_OVERWRITTEN ? WRITE_DID_NOT_GO_THROUGH
                         : IDK_IF_WRITE_WENT_THROUGH;
-    bool replied = reply(client_fd, status, status == WRITE_WENT_THROUGH ? myNodeID : leader_id);
+    bool replied = reply(client_fd, status, status == WRITE_WENT_THROUGH ? myNodeID : redirect);
 
     const write_trace &w = this_write;
     const bool appended = w.appended != steady_clock::time_point{};
