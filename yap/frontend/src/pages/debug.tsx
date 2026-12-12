@@ -4,7 +4,8 @@ import type { ClusterStatus, Recording } from '../hooks/useRelay.tsx'
 import Header from '../header.tsx'
 import Latency from '../charts/latency.tsx'
 import { CausesTable, ElectionsTable, FailedWrites, LatencyBars } from '../charts/story.tsx'
-import { statsOf } from '../report.ts'
+import { ackRateOf, statsOf } from '../report.ts'
+import { fmtPct } from '../charts/scale.ts'
 import { savePng } from '../png.ts'
 
 type DebugProps = {
@@ -16,6 +17,8 @@ function Debug({ recording, status }: DebugProps) {
     const { header, frames, summary } = recording
     const explain = summary?.explain
     const writes = explain?.writes ?? null
+    const ackRate = summary ? ackRateOf(summary) : null
+    const unacked = ackRate === null ? null : 1 - ackRate
     const screenRef = useRef<HTMLDivElement>(null)
     const [saving, setSaving] = useState(false)
     if (!header && status.heardFromRelay && !status.busy) return <Navigate to="/run" replace />
@@ -69,24 +72,18 @@ function Debug({ recording, status }: DebugProps) {
                 )}
 
                 {explain && (
-                    <section className="panel">
-                        <h2>downtime causes</h2>
-                        <CausesTable explain={explain} />
-                    </section>
-                )}
+                    <div className="panel-row">
+                        <section className="panel">
+                            <h2>downtime causes</h2>
+                            <CausesTable explain={explain} />
+                        </section>
 
-                {explain && writes && (
-                    <section className="panel">
-                        <h2>writes not acked</h2>
-                        <FailedWrites writes={writes} explain={explain} />
-                    </section>
-                )}
-
-                {explain && (
-                    <section className="panel">
-                        <h2>elections</h2>
-                        <ElectionsTable explain={explain} />
-                    </section>
+                        <section className="panel">
+                            <h2>what happened to the {unacked === null ? '' : `${fmtPct(unacked)} of `}un-ACK'd writes?</h2>
+                            {writes && <FailedWrites writes={writes} explain={explain} />}
+                            <ElectionsTable explain={explain} />
+                        </section>
+                    </div>
                 )}
 
                 {summary && !explain && !summary.explain_error && (

@@ -25,16 +25,19 @@ export function causeParts(explain: Explain, key: string): [string, number][] {
     return Object.entries(parts).sort((a, b) => b[1] - a[1]).map(([tag, seconds]) => [tag.split('+').join(' + '), seconds])
 }
 
+export function ackRateOf(summary: Summary): number | null {
+    const writes = summary.explain?.writes
+    // runs saved before the ack rate existed: work it out from the writes that weren't acked
+    const failed = writes?.failed.rows.filter(row => !turnedAway(row)).reduce((sum, row) => sum + row.count, 0) ?? 0
+    return summary.metrics.ack_rate ?? (writes ? writes.throughput.acked / Math.max(1, writes.throughput.acked + failed) : null)
+}
+
 export function statsOf(summary: Summary): Stat[] {
     const { metrics, explain } = summary
-    const writes = explain?.writes
     const failover = explain?.failover
     const lost = failover?.outages ? `median of ${failover.outages} lost leaders` : undefined
     const ms = (value: number | null | undefined) => value === null || value === undefined ? '–' : fmtMsShort(value)
-
-    // runs saved before the ack rate existed: work it out from the writes that weren't acked
-    const failed = writes?.failed.rows.filter(row => !turnedAway(row)).reduce((sum, row) => sum + row.count, 0) ?? 0
-    const ackRate = metrics.ack_rate ?? (writes ? writes.throughput.acked / Math.max(1, writes.throughput.acked + failed) : null)
+    const ackRate = ackRateOf(summary)
 
     const stats: (Stat | null)[] = [
         { name: 'availability', value: fmtPct(metrics.availability), about: 'share of the time a leader was possible that the cluster was acking writes' },

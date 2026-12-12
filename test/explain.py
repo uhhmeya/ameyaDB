@@ -41,7 +41,7 @@ CAUSE_KEYS = [key for key, *_ in CAUSES]
 CLASSES = [
     ("necessary", "necessary", "no working leader, could win, the first such election in this gap"),
     ("retry", "retry", "no working leader, could win, an earlier one already started in this gap"),
-    ("harmless", "unnecessary but harmless", "a working leader existed and this election never knocked it out"),
+    ("harmless", "unnecessary", "a working leader existed and this election never knocked it out"),
     ("removed_leader", "removed a working leader", "its term made a working leader step down"),
     ("hopeless", "hopeless", "no working leader and this node could not reach a majority both ways"),
 ]

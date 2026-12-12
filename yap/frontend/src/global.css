@@ -408,13 +408,14 @@ a {
     min-width: 0;
     background: var(--panel);
     border-top: 1px solid var(--ink);
-    padding: 0.9rem 0 0.4rem;
+    padding: 1rem 0 0.4rem;
 }
 
 .panel h2 {
-    margin: 0 0 0.8rem;
-    font-size: 1.1rem;
+    margin: 0 0 0.9rem;
+    font-size: 1.25rem;
     font-weight: 600;
+    line-height: 1.2;
     color: var(--ink);
 }
 
@@ -719,69 +720,47 @@ a {
     padding-left: 1.4rem;
 }
 
-/* writes not acked: each reply is a group row, the node's reasons sit under it, numbers right-aligned */
-.story-tables {
+/* sections that are only as wide as their tables sit side by side; the last one's rule runs to the edge */
+.panel-row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 1.25rem 2.5rem;
+    gap: 1.25rem 4rem;
 }
 
-.story.writes :is(th, td):not(:last-child),
-.story.later :is(th, td):not(:last-child) {
-    padding-right: 1.6rem;
+.panel-row > .panel {
+    flex: 0 1 auto;
 }
 
-.story td.zero {
-    color: var(--ink-3);
+.panel-row > .panel:last-child {
+    flex-grow: 1;
 }
 
-.story td.key {
-    font-weight: 600;
+/* the plain-sentence counts between two tables */
+.facts {
+    margin: 0.9rem 0 1.4rem;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--ink);
 }
 
-.story thead tr.spanner th {
-    padding-top: 0.45rem;
-    padding-bottom: 0.1rem;
-    border-bottom: none;
+/* a table with a short list beside it */
+.side-by-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem 2.5rem;
 }
 
-.story thead tr.spanner th.span {
-    text-align: center;
-    font-weight: 400;
-    color: var(--ink-3);
-}
-
-/* the rule under "eventually" stops where its last column's text does, like a booktabs cmidrule */
-.story thead tr.spanner th.span > span {
-    display: block;
-    border-bottom: 1px solid var(--ink-3);
-}
-
-.story tr.group td {
-    padding-top: 0.55rem;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-}
-
-.story tr.group .quiet {
-    font-weight: 400;
-    letter-spacing: 0;
-}
-
-.story tr.item td {
-    border-top: none;
-    padding-top: 0.12rem;
-    padding-bottom: 0.12rem;
-}
-
-.story tr.item td:first-child {
-    padding-left: 1.1rem;
-}
-
-.story tbody tr.item:last-child td {
-    padding-bottom: 0.45rem;
+.vote-list {
+    margin: 0;
+    padding: 0.4rem 0 0;
+    list-style: none;
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--ink);
 }
 
 .stackbar {
@@ -812,10 +791,6 @@ a {
 .swatch.ph-lock { background: var(--ph-1); }
 .swatch.ph-replication { background: var(--ph-3); }
 .swatch.ph-outside { background: var(--ph-out); }
-
-.legend.votes {
-    margin: 0.9rem 0 0;
-}
 
 .latency-bars {
     display: grid;
